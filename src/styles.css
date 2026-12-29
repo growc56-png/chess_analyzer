@@ -311,3 +311,28 @@ a { color: inherit; text-decoration: none; }
 .profile-note { margin:12px 2px; color:#9ba29c; font-size:9px; line-height:1.6; }
 @media(max-width:850px) { .profile-grid { grid-template-columns:1fr; } .game-row { grid-template-columns:28px minmax(80px,1fr) 55px 80px; } .game-opening { display:none; } }
 @media(max-width:560px) { .profile-connect { flex-wrap:wrap; } .profile-connect input { flex-basis:100%; } .game-row { grid-template-columns:27px minmax(80px,1fr) 75px; gap:7px; } .game-color,.game-open { display:none; } .analysis-controls { flex-wrap:wrap; } }
+
+
+.gm-search-card{padding:18px;margin-bottom:16px;border:1px solid #e5e8e4;border-radius:10px;background:#fff;box-shadow:var(--shadow)}
+.gm-search-card label{display:block;margin-bottom:8px;color:#778178;font-size:10px}
+.gm-search-row{display:flex;gap:8px}
+.gm-search-row input{flex:1;min-width:0;height:36px;padding:0 11px;border:1px solid #e3e9e2;border-radius:6px;outline:0;font-size:12px}
+.gm-search-row input:focus{border-color:#9bb39d}
+.gm-games-list{display:grid}
+.gm-game-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:12px 2px;border-top:1px solid #eef0ed}
+.gm-game-main{display:grid;gap:5px;min-width:0}
+.gm-game-main strong{color:#4b554d;font-size:11px}
+.gm-game-main small{color:#9ba39c;font:9px "DM Mono",monospace}
+.gm-game-main span{color:#929b93;font-size:9px}
+.gm-pgn{max-height:230px;overflow:auto;padding:12px;border-radius:7px;background:#f7f9f6;color:#59665b;white-space:pre-wrap;font:10px/1.7 "DM Mono",monospace}
+.move-quiz{display:grid;gap:7px;margin-top:10px;padding:9px;border:1px solid #e8ece6;border-radius:6px;background:#fafcf9}
+.move-quiz strong{color:#536456;font-size:10px}
+.move-quiz-hint{color:#929b93;font-size:9px;line-height:1.5}
+.move-quiz-options{display:flex;gap:7px;flex-wrap:wrap}
+.move-quiz-options button{padding:6px 12px;color:#536456;border:1px solid #dfe7dd;border-radius:5px;background:#fff;font:600 11px "DM Mono",monospace}
+.move-quiz-options button:hover:not(:disabled){background:#edf4ec;border-color:#a9bea9}
+.move-quiz-options button:disabled{opacity:.55}
+.move-quiz-feedback{font-size:9px;line-height:1.5}
+.move-quiz-feedback.correct{color:#4f8057}
+.move-quiz-feedback.incorrect{color:#a45f55}
+@media(max-width:620px){.gm-search-row{flex-wrap:wrap}.gm-search-row input{flex-basis:100%}.gm-search-row .button{flex:1}.gm-game-row{grid-template-columns:minmax(0,1fr) auto}.gm-game-row .game-open{display:none}}
