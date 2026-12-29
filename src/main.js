@@ -711,11 +711,11 @@ function renderReview() {
   $("#review-count").textContent = String(issues.length);
 
   if (!analysis.results.length) {
-    $("#review-list").innerHTML = '<div class="empty-state">После анализа здесь появятся лучшие ходы и объяснения.</div>';
+    $("#review-list").innerHTML = '<div class="empty-state">После анализа здесь появятся ключевые ошибки и упражнения.</div>';
     return;
   }
   if (!issues.length) {
-    $("#review-list").innerHTML = '<div class="empty-state">Серьёзных ошибок не найдено. Большинство ходов было точным.</div>';
+    $("#review-list").innerHTML = '<div class="empty-state">Ключевых ошибок не найдено. Большинство ходов было точным.</div>';
     return;
   }
 
@@ -725,6 +725,18 @@ function renderReview() {
     const prefix = record.color === "w" ? moveNumber + ". " : moveNumber + "... ";
     const bestLine = result.bestPvSan.length ? result.bestPvSan.join(" ") : result.bestSan;
     const replyLine = result.actualPvSan.length ? result.actualPvSan.slice(0, 5).join(" ") : "";
+    const candidates = [];
+    for (const line of (result.lines || [])) {
+      const first = pvToSan(record.fenBefore, line.pv, 1)[0];
+      if (first && !candidates.includes(first)) candidates.push(first);
+    }
+    if (record.san && !candidates.includes(record.san)) candidates.push(record.san);
+    const legalMoves = new Chess(record.fenBefore).moves();
+    for (const move of legalMoves) {
+      if (candidates.length >= 4) break;
+      if (!candidates.includes(move)) candidates.push(move);
+    }
+    const choices = candidates.slice(0, 4);
     return '<article class="review-item ' + result.type + '">' +
       '<div class="review-item-head"><span class="review-move">' + prefix + escapeHtml(record.san) + '</span>' +
       '<span class="review-tag">' + moveLabel(result.type) + '</span></div>' +
@@ -733,11 +745,13 @@ function renderReview() {
       '<div class="review-line"><span class="review-line-label">ЛУЧШЕЕ ПРОДОЛЖЕНИЕ</span>' +
       '<div class="review-line-text">' + escapeHtml(bestLine || "Вариант не получен") + '</div>' +
       (replyLine ? '<div class="review-reply">После сыгранного хода: ' + escapeHtml(replyLine) + '</div>' : "") +
-      '</div><div class="move-quiz" data-quiz="' + result.index + '" data-correct="' + escapeHtml(result.bestSan) + '">' +
-      '<strong>Проверь себя: какой ход был лучше?</strong><span class="move-quiz-hint">(' + escapeHtml(result.explanation) + ')</span>' +
-      '<div class="move-quiz-options"><button type="button" data-quiz-choice="' + escapeHtml(result.bestSan) + '">' + escapeHtml(result.bestSan) + '</button>' +
-      '<button type="button" data-quiz-choice="' + escapeHtml(record.san) + '">' + escapeHtml(record.san) + '</button></div><span class="move-quiz-feedback" aria-live="polite"></span></div>' +
-      '<button class="text-button" type="button" data-ply="' + (result.index + 1) + '">Показать позицию ↗</button></article>';
+      '</div><div class="move-quiz" data-quiz="' + result.index + '" data-correct="' + escapeHtml(result.bestSan) + '" data-explanation="' + escapeHtml(result.explanation) + '">' +
+      '<strong>Тренировка: какой ход ты бы выбрал в этой позиции?</strong>' +
+      '<span class="move-quiz-hint">Выбери лучший ход до просмотра ответа.</span>' +
+      '<div class="move-quiz-options">' + choices.map((move) =>
+        '<button type="button" data-quiz-choice="' + escapeHtml(move) + '">' + escapeHtml(move) + '</button>'
+      ).join("") + '</div><span class="move-quiz-feedback" aria-live="polite"></span></div>' +
+      '<button class="text-button" type="button" data-ply="' + result.index + '">Перейти к позиции перед ошибкой ↗</button></article>';
   }).join("");
 }
 
@@ -903,15 +917,18 @@ document.addEventListener("click", (event) => {
   if (quizChoice) {
     const quiz = quizChoice.closest("[data-quiz]");
     const correct = quiz.dataset.correct;
+    const explanation = quiz.dataset.explanation || "";
     const feedback = quiz.querySelector(".move-quiz-feedback");
-    if (quizChoice.dataset.quizChoice === correct) {
-      feedback.textContent = "Верно! Это лучший ход по расчёту Stockfish.";
-      feedback.className = "move-quiz-feedback correct";
-    } else {
-      feedback.textContent = "Не совсем. Лучший ход: " + correct + ". Сравни угрозы и тактические последствия.";
-      feedback.className = "move-quiz-feedback incorrect";
-    }
-    quiz.querySelectorAll("button").forEach(button => button.disabled = true);
+    const isCorrect = quizChoice.dataset.quizChoice === correct;
+    feedback.textContent = isCorrect
+      ? "Верно! " + correct + " — лучший ход по расчёту Stockfish. " + explanation
+      : "Не совсем. Лучший ход — " + correct + ". " + explanation;
+    feedback.className = "move-quiz-feedback " + (isCorrect ? "correct" : "incorrect");
+    quiz.querySelectorAll("button").forEach(button => {
+      button.disabled = true;
+      if (button.dataset.quizChoice === correct) button.classList.add("quiz-correct");
+      else if (button === quizChoice) button.classList.add("quiz-wrong");
+    });
     return;
   }
 
@@ -981,14 +998,15 @@ function saveLinkedAccounts() {
 function renderGames() {
   const games = [...profileGames].sort((a, b) => Number(b.date || 0) - Number(a.date || 0));
   $("#games-count").textContent = games.length ? games.length + " партий загружено" : "Нет загруженных партий";
-  $("#games-list").innerHTML = games.length ? games.map((game) => {
+  $("#games-list").innerHTML = games.length ? games.map((game, index) => {
     const date = game.date ? new Date(Number(game.date) * 1000).toLocaleDateString("ru-RU") : "Дата неизвестна";
     const platform = game.platform === "chess.com" ? "Chess.com" : "Lichess";
     const outcomeClass = game.outcome === "Победа" ? "win" : game.outcome === "Поражение" ? "loss" : "draw";
-    return '<article class="game-row"><div class="game-platform ' + (game.platform === "chess.com" ? "chesscom" : "lichess") + '">' + (game.platform === "chess.com" ? "C" : "L") + '</div>' +
+    const resultSign = game.outcome === "Победа" ? "+" : game.outcome === "Поражение" ? "−" : "½";
+    return '<article class="game-row" data-profile-game="' + index + '" tabindex="0" role="button" aria-label="Открыть партию с ' + escapeHtml(game.opponent || "соперником") + ' в анализаторе"><div class="game-platform ' + (game.platform === "chess.com" ? "chesscom" : "lichess") + '">' + (game.platform === "chess.com" ? "C" : "L") + '</div>' +
       '<div class="game-main"><strong>' + escapeHtml(game.opponent || "Соперник") + '</strong><span>' + platform + ' · ' + date + '</span></div>' +
       '<span class="game-color">' + escapeHtml(game.color || "—") + '</span><span class="game-opening">' + escapeHtml(game.opening || "Дебют не определён") + '</span>' +
-      '<span class="game-result ' + outcomeClass + '">' + escapeHtml(game.outcome || "—") + '</span>' +
+      '<span class="game-result ' + outcomeClass + '"><b class="game-result-sign">' + resultSign + '</b> ' + escapeHtml(game.outcome || "—") + '</span>' +
       (game.url ? '<a class="game-open" href="' + escapeHtml(game.url) + '" target="_blank" rel="noreferrer">Открыть ↗</a>' : "") +
       '</article>';
   }).join("") : '<div class="empty-state">Партии не найдены. Проверь никнейм или привяжи другой аккаунт.</div>';
@@ -1078,12 +1096,12 @@ async function searchGmGames() {
     $("#gm-games-count").textContent = data.games.length + " партий";
     $("#gm-search-status").textContent = "Показаны последние публичные партии, доступные через Lichess.";
     $("#gm-games-list").innerHTML = data.games.length ? data.games.map((g, i) =>
-      '<article class="gm-game-row"><div class="gm-game-main"><strong>' + escapeHtml(g.opening || "Дебют не указан") +
+      '<button type="button" class="gm-game-row" data-gm-game="' + i + '" title="Открыть партию и сразу запустить анализ">' +
+      '<span class="gm-game-main"><strong>' + escapeHtml(g.opening || "Дебют не указан") +
       (g.eco ? ' <small>' + escapeHtml(g.eco) + '</small>' : '') + '</strong><span>' +
       escapeHtml(g.white) + ' — ' + escapeHtml(g.black) + ' · ' +
       (g.date ? new Date(g.date * 1000).toLocaleDateString("ru-RU") : "Дата неизвестна") +
-      '</span></div><button class="button button-quiet" data-gm-game="' + i + '">Изучить</button>' +
-      '<a class="game-open" href="' + escapeHtml(g.url) + '" target="_blank" rel="noreferrer">Lichess ↗</a></article>'
+      '</span></span><span class="gm-game-action">Открыть анализ →</span></button>'
     ).join("") : '<div class="empty-state">Публичные партии не найдены.</div>';
     window.gmGames = data.games || [];
   } catch (error) {
@@ -1093,20 +1111,38 @@ async function searchGmGames() {
 }
 $("#gm-search-btn").addEventListener("click", searchGmGames);
 $("#gm-search").addEventListener("keydown", e => { if (e.key === "Enter") searchGmGames(); });
-$("#gm-games-list").addEventListener("click", e => {
-  const button = e.target.closest("[data-gm-game]");
-  if (!button) return;
-  selectedGmGame = (window.gmGames || [])[Number(button.dataset.gmGame)];
-  if (!selectedGmGame) return;
-  $("#gm-selected-title").textContent = selectedGmGame.opening + " · " + selectedGmGame.white + " — " + selectedGmGame.black;
-  $("#gm-selected-pgn").textContent = selectedGmGame.pgn || "PGN недоступен для этой партии.";
-  $("#gm-selected-panel").hidden = false;
-});
-$("#gm-send-analysis").addEventListener("click", () => {
-  if (!selectedGmGame?.pgn) return;
-  $("#pgn-input").value = selectedGmGame.pgn;
-  loadPgn(selectedGmGame.pgn);
+async function openGameInAnalyzer(game) {
+  if (!game?.pgn) {
+    $("#gm-search-status").textContent = "У этой партии нет PGN, поэтому её нельзя загрузить в анализатор.";
+    return;
+  }
+  $("#pgn-input").value = game.pgn;
+  loadPgn(game.pgn);
   showPage("analysis");
+  $("#pgn-message").textContent = "Партия загружена. Автоматически запускаем Stockfish…";
+  await runAnalysis();
+}
+$("#gm-games-list").addEventListener("click", async e => {
+  const row = e.target.closest("[data-gm-game]");
+  if (!row) return;
+  selectedGmGame = (window.gmGames || [])[Number(row.dataset.gmGame)];
+  await openGameInAnalyzer(selectedGmGame);
+});
+$("#gm-send-analysis").addEventListener("click", () => openGameInAnalyzer(selectedGmGame));
+$("#games-list").addEventListener("click", async e => {
+  if (e.target.closest("a")) return;
+  const row = e.target.closest("[data-profile-game]");
+  if (!row) return;
+  const games = [...profileGames].sort((a, b) => Number(b.date || 0) - Number(a.date || 0));
+  await openGameInAnalyzer(games[Number(row.dataset.profileGame)]);
+});
+$("#games-list").addEventListener("keydown", async e => {
+  if ((e.key !== "Enter" && e.key !== " ") || e.target.closest("a")) return;
+  const row = e.target.closest("[data-profile-game]");
+  if (!row) return;
+  e.preventDefault();
+  const games = [...profileGames].sort((a, b) => Number(b.date || 0) - Number(a.date || 0));
+  await openGameInAnalyzer(games[Number(row.dataset.profileGame)]);
 });
 
 $("#server-analyze-btn").addEventListener("click", async () => {
