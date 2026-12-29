@@ -21,6 +21,7 @@
             <span class="nav-icon">⌘</span>
             <span>Дебюты</span>
           </button>
+          <button class="nav-link" data-page="profile"><span class="nav-icon">◎</span><span>Профиль</span></button>
           <button class="nav-link" data-page="analysis">
             <span class="nav-icon">◫</span>
             <span>Анализатор</span>
@@ -239,6 +240,31 @@
           </div>
 
           <div class="analysis-disclaimer">Оценки зависят от глубины и мощности устройства. «Зевок» и «ошибка» определяются по потере оценки движка, поэтому более глубокий повторный анализ может изменить классификацию.</div>
+        </section>
+
+
+        <section class="page" id="profile-page">
+          <div class="page-lead"><div><h2>Профиль и мои партии</h2><p>Привяжи ники Chess.com и Lichess. Партии будут собраны в одном списке с результатом, цветом и дебютом.</p></div></div>
+          <div class="profile-grid">
+            <article class="profile-card">
+              <div class="profile-card-title"><strong>Chess.com</strong><span class="platform-mark chesscom-mark">C</span></div>
+              <label for="chesscom-username">Никнейм Chess.com</label>
+              <div class="profile-connect"><input id="chesscom-username" placeholder="Например, MagnusCarlsen" autocomplete="off"><button class="button button-primary" id="connect-chesscom">Привязать</button></div>
+              <div class="profile-status" id="chesscom-status">Аккаунт не привязан</div>
+            </article>
+            <article class="profile-card">
+              <div class="profile-card-title"><strong>Lichess</strong><span class="platform-mark lichess-mark">L</span></div>
+              <label for="lichess-username">Никнейм Lichess</label>
+              <div class="profile-connect"><input id="lichess-username" placeholder="Например, DrNykterstein" autocomplete="off"><button class="button button-primary" id="connect-lichess">Привязать</button></div>
+              <div class="profile-status" id="lichess-status">Аккаунт не привязан</div>
+            </article>
+          </div>
+          <div class="games-panel">
+            <div class="games-panel-head"><div><span class="section-kicker">ИСТОРИЯ ИГР</span><h3>Мои партии</h3></div><button class="button button-quiet" id="refresh-games">Обновить</button></div>
+            <div class="games-filter"><span id="games-count">Пока нет подключённых аккаунтов</span><span>Последние партии</span></div>
+            <div id="games-list" class="games-list"><div class="empty-state">Привяжи Chess.com или Lichess, чтобы загрузить партии.</div></div>
+          </div>
+          <p class="profile-note">Подключение выполняется по публичному никнейму. Пароль от Chess.com или Lichess не требуется.</p>
         </section>
 
         <footer class="app-footer">
