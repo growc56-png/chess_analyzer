@@ -47,6 +47,64 @@ class AnalyzeRequest(BaseModel):
     pgn: str = Field(min_length=10, max_length=200000)
     depth: int = Field(default=14, ge=8, le=22)
 
+
+@app.get("/api/masters/suggest")
+async def masters_suggest(q: str):
+    q = q.strip()
+    if len(q) < 2:
+        return {"players": []}
+    async with httpx.AsyncClient(timeout=15, follow_redirects=True) as client:
+        try:
+            response = await client.get("https://lichess.org/api/player/autocomplete", params={"term": q, "object": "true"})
+            response.raise_for_status()
+            data = response.json()
+            players = data if isinstance(data, list) else data.get("result", [])
+            return {"players": [{"name": p.get("name"), "title": p.get("title"), "id": p.get("id")} for p in players[:12] if p.get("name")]}
+        except (httpx.HTTPError, ValueError):
+            raise HTTPException(502, "Не удалось получить список игроков Lichess.")
+
+@app.get("/api/masters/games")
+async def masters_games(username: str, max_games: int = 20):
+    username = username.strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]{2,30}", username):
+        raise HTTPException(400, "Некорректный никнейм игрока.")
+    max_games = max(1, min(max_games, 30))
+    async with httpx.AsyncClient(timeout=25, follow_redirects=True) as client:
+        try:
+            response = await client.get(
+                f"https://lichess.org/api/games/user/{username}",
+                params={"max": max_games, "moves": "true", "opening": "true"},
+                headers={"Accept": "application/x-ndjson"},
+            )
+            if response.status_code == 404:
+                raise HTTPException(404, "Игрок не найден на Lichess.")
+            response.raise_for_status()
+            import json
+            games = []
+            for line in response.text.splitlines():
+                if not line.strip():
+                    continue
+                game = json.loads(line)
+                players = game.get("players", {})
+                white = players.get("white", {}).get("user", {}).get("name", "Неизвестно")
+                black = players.get("black", {}).get("user", {}).get("name", "Неизвестно")
+                opening = game.get("opening", {}) or {}
+                games.append({
+                    "id": game.get("id"),
+                    "date": game.get("createdAt", 0) // 1000,
+                    "white": white, "black": black,
+                    "opening": opening.get("name", "Дебют не указан"),
+                    "eco": opening.get("eco", ""),
+                    "result": game.get("status", "finished"),
+                    "url": f"https://lichess.org/{game.get('id')}",
+                    "pgn": game.get("pgn", "")
+                })
+            return {"username": username, "games": games}
+        except HTTPException:
+            raise
+        except (httpx.HTTPError, ValueError):
+            raise HTTPException(502, "Не удалось загрузить партии игрока.")
+
 @app.get("/api/health")
 def health():
     return {"status": "ok", "engine_configured": bool(os.getenv("STOCKFISH_PATH"))}
