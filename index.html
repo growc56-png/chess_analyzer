@@ -171,24 +171,8 @@
               <span class="muted" id="analysis-game-meta">Вставь PGN выше, чтобы начать разбор.</span>
             </div>
             <div class="analysis-controls">
-              <label class="depth-control">Глубина
-                <select id="analysis-depth">
-                  <option value="10">10</option>
-                  <option value="13" selected>13</option>
-                  <option value="16">16</option>
-                  <option value="18">18</option>
-                </select>
-              </label>
-              <label class="depth-control">Лучших линий
-                <select id="analysis-lines">
-                  <option value="1">1</option>
-                  <option value="2">2</option>
-                  <option value="3" selected>3</option>
-                  <option value="4">4</option>
-                  <option value="5">5</option>
-                </select>
-              </label>
-              <button class="button button-primary" id="analyze-btn" disabled>▶ Анализировать локально</button><button class="button button-quiet" id="server-analyze-btn">Серверный разбор</button>
+              <span class="engine-pill">Stockfish 19 · глубина 22 · 3 линии</span>
+              <button class="button button-primary" id="analyze-btn" disabled>▶ Анализировать</button>
               <button class="button button-danger" id="cancel-analysis" hidden>Остановить</button>
             </div>
           </div>
@@ -217,10 +201,9 @@
                 </div>
               </div>
               <div class="move-navigation">
-                <button class="icon-button" data-analysis-action="start" title="В начало">|‹</button>
-                <button class="icon-button" data-analysis-action="prev" title="Предыдущий ход">‹</button>
-                <button class="icon-button" data-analysis-action="next" title="Следующий ход">›</button>
-                <button class="icon-button" data-analysis-action="end" title="В конец">›|</button>
+                <span class="navigation-hint">← предыдущий ход · следующий ход →</span>
+                <button class="icon-button" data-analysis-action="reset" title="Сбросить позицию">↺ Сбросить</button>
+                <button class="icon-button" data-analysis-action="flip" title="Перевернуть доску">⇅ Перевернуть</button>
               </div>
               <div class="eval-summary" id="eval-summary">
                 <div class="eval-reading">
@@ -273,11 +256,11 @@
 
 
 <section class="page" id="masters-page">
-          <div class="page-lead"><div><h2>Партии гроссмейстеров</h2><p>Найди игрока по нику, выбери его партию и изучи дебют и продолжение.</p></div><div class="source-pill">Lichess · публичные партии</div></div>
+          <div class="page-lead"><div><h2>Партии гроссмейстеров</h2><p>Найди игрока по нику, выбери его партию и изучи дебют и продолжение.</p></div><div class="source-pill">Chess.com · публичные партии</div></div>
           <div class="gm-search-card">
-            <label for="gm-search">Никнейм гроссмейстера</label>
+            <label for="gm-search">Никнейм гроссмейстера на Chess.com</label>
             <div class="gm-search-row"><input id="gm-search" list="gm-suggestions" autocomplete="off" placeholder="Например, Magnus или DrNykterstein"><datalist id="gm-suggestions"></datalist><button class="button button-primary" id="gm-search-btn">Найти партии</button></div>
-            <div id="gm-search-status" class="profile-status">Начни вводить ник — появятся подсказки игроков Lichess. Например, Magnus Carlsen — DrNykterstein.</div>
+            <div id="gm-search-status" class="profile-status">Введи точный ник на Chess.com. Например, Magnus Carlsen — DrNykterstein.</div>
           </div>
           <div class="games-panel"><div class="games-panel-head"><div><span class="section-kicker">НАЙДЕННЫЕ ПАРТИИ</span><h3 id="gm-games-title">Выбери гроссмейстера</h3></div><span class="position-tag" id="gm-games-count">0 партий</span></div><div id="gm-games-list" class="gm-games-list"><div class="empty-state">Здесь появятся партии, соперники и названия дебютов.</div></div></div>
           <div class="games-panel gm-selected" id="gm-selected-panel" hidden><div class="games-panel-head"><div><span class="section-kicker">ИЗУЧЕНИЕ ПАРТИИ</span><h3 id="gm-selected-title">Партия</h3></div><button class="button button-primary" id="gm-send-analysis">Открыть в анализаторе</button></div><div id="gm-selected-pgn" class="gm-pgn"></div></div>
