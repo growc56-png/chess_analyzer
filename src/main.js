@@ -120,7 +120,8 @@ function renderBoard(boardId, fen, orientation = "white", options = {}) {
     files.forEach((file, columnIndex) => {
       const square = file + rank;
       const piece = game.get(square);
-      const isDark = ((columnIndex + rank) % 2) === 1;
+      const fileIndex = files[columnIndex].charCodeAt(0) - 97;
+      const isDark = ((fileIndex + rank) % 2) === 1;
       const classes = ["square", isDark ? "dark" : "light"];
       if (selected === square) classes.push("selected");
       if (last && (last.from === square || last.to === square)) classes.push("last-move");
@@ -257,12 +258,6 @@ function renderOpening() {
       "</button>";
   }).join("");
 
-  renderBoard("opening-board", game.fen(), opening.orientation, {
-    interactive: true,
-    selected: opening.selected,
-    legalTargets: opening.legal,
-    lastMove
-  });
 }
 
 function selectOpeningSide(color) {
