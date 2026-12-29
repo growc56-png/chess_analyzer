@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#17191d" />
+    <meta name="description" content="Chess Lab — изучение дебютов и анализ шахматных партий с Stockfish." />
+    <title>Chess Lab — шахматная лаборатория</title>
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <a class="brand" href="#" aria-label="Chess Lab — главная">
+          <span class="brand-mark">♞</span>
+          <span class="brand-name">CHESS<span>LAB</span></span>
+        </a>
+
+        <div class="sidebar-caption">ОБУЧЕНИЕ</div>
+        <nav class="main-nav" aria-label="Основная навигация">
+          <button class="nav-link active" data-page="openings">
+            <span class="nav-icon">⌘</span>
+            <span>Дебюты</span>
+          </button>
+          <button class="nav-link" data-page="analysis">
+            <span class="nav-icon">◫</span>
+            <span>Анализатор</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-bottom">
+          <div class="engine-indicator"><span class="status-dot"></span><span>Stockfish 19</span></div>
+          <p>Движок работает<br />локально в браузере</p>
+          <a href="https://lichess.org/analysis#explorer" target="_blank" rel="noreferrer">База дебютов Lichess ↗</a>
+        </div>
+      </aside>
+
+      <main class="main-content">
+        <header class="topbar">
+          <div>
+            <div class="eyebrow">CHESS STUDY WORKSPACE</div>
+            <h1 id="page-title">Дебюты</h1>
+          </div>
+          <div class="topbar-meta">
+            <span class="live-dot"></span>
+            <span>База мастеров</span>
+          </div>
+        </header>
+
+        <section class="page active" id="openings-page">
+          <div class="page-lead">
+            <div>
+              <h2>Построй свой дебютный репертуар</h2>
+              <p>Выбирай первый ход и изучай самые частые продолжения из партий шахматных мастеров.</p>
+            </div>
+            <div class="source-pill"><span class="source-dot"></span> Lichess Masters · 2200+ FIDE</div>
+          </div>
+
+          <div class="side-picker">
+            <div class="picker-copy">
+              <strong>За какую сторону изучаем?</strong>
+              <span>Список ходов и статистика будут показаны для выбранного репертуара.</span>
+            </div>
+            <div class="segmented">
+              <button class="segment active" data-side="white"><span class="mini-piece white-piece">♙</span> За белых</button>
+              <button class="segment" data-side="black"><span class="mini-piece black-piece">♟</span> За чёрных</button>
+            </div>
+          </div>
+
+          <div class="opening-layout">
+            <div class="board-card">
+              <div class="card-heading">
+                <div>
+                  <span class="section-kicker">ШАХМАТНАЯ ДОСКА</span>
+                  <h3 id="opening-board-title">Начальная позиция</h3>
+                </div>
+                <span class="position-tag" id="opening-turn">Ход белых</span>
+              </div>
+              <div class="board-frame">
+                <div class="board" id="opening-board" aria-label="Шахматная доска дебютов"></div>
+              </div>
+              <div class="board-footer">
+                <button class="text-button" data-opening-action="back">← Назад</button>
+                <div class="board-tools">
+                  <button class="icon-button" data-opening-action="flip" title="Перевернуть доску" aria-label="Перевернуть доску">⇅</button>
+                  <button class="icon-button" data-opening-action="reset" title="Сбросить линию" aria-label="Сбросить линию">↺</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="opening-card">
+              <div class="opening-card-head">
+                <div>
+                  <span class="section-kicker">ДЕРЕВО ВАРИАНТОВ</span>
+                  <h3 id="opening-name">Выбери первый ход</h3>
+                  <p id="opening-eco">Популярные дебютные идеи</p>
+                </div>
+                <span class="eco-badge" id="opening-eco-badge">ECO —</span>
+              </div>
+
+              <div class="opening-line-wrap">
+                <span class="small-label">ТЕКУЩАЯ ЛИНИЯ</span>
+                <div class="move-path" id="opening-path">Позиция не выбрана</div>
+              </div>
+
+              <div class="moves-heading">
+                <div>
+                  <h4 id="opening-choices-title">Первые ходы белых</h4>
+                  <span id="opening-choices-subtitle">Выбери ход, чтобы посмотреть ответы</span>
+                </div>
+                <span class="moves-count" id="opening-moves-count">—</span>
+              </div>
+              <div class="opening-moves" id="opening-moves">
+                <div class="loading-state"><span class="loader"></span> Загружаем базу дебютов…</div>
+              </div>
+              <div class="opening-footnote" id="opening-footnote">Частота хода считается по количеству партий в базе для этой позиции.</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="page" id="analysis-page">
+          <div class="page-lead analysis-lead">
+            <div>
+              <h2>Разбор партии по ходам</h2>
+              <p>Загрузи PGN — движок найдёт неточности, ошибки, зевки и упущенные тактические возможности.</p>
+            </div>
+            <div class="engine-pill"><span class="engine-pulse"></span> STOCKFISH 19 · WASM</div>
+          </div>
+
+          <div class="pgn-card">
+            <div class="pgn-card-top">
+              <div>
+                <span class="section-kicker">ИМПОРТ ПАРТИИ</span>
+                <h3>Вставь PGN</h3>
+              </div>
+              <label class="upload-button" for="pgn-file">↑ Загрузить файл</label>
+              <input id="pgn-file" type="file" accept=".pgn,.txt,text/plain" hidden />
+            </div>
+            <textarea id="pgn-input" spellcheck="false" aria-label="PGN партии" placeholder='Например: 1. e4 e5 2. Nf3 Nc6 3. Bc4...'></textarea>
+            <div class="pgn-actions">
+              <div class="pgn-help">Поддерживается стандартный PGN с ходами и комментариями.</div>
+              <div class="pgn-buttons">
+                <button class="button button-quiet" id="sample-pgn">Пример партии</button>
+                <button class="button button-primary" id="load-pgn">Загрузить партию</button>
+              </div>
+            </div>
+            <div class="inline-message" id="pgn-message" role="status"></div>
+          </div>
+
+          <div class="analysis-toolbar">
+            <div>
+              <span class="section-kicker">АНАЛИЗ ПОЗИЦИЙ</span>
+              <h3 id="analysis-game-title">Партия не загружена</h3>
+              <span class="muted" id="analysis-game-meta">Вставь PGN выше, чтобы начать разбор.</span>
+            </div>
+            <div class="analysis-controls">
+              <label class="depth-control">Глубина
+                <select id="analysis-depth">
+                  <option value="10">10</option>
+                  <option value="13" selected>13</option>
+                  <option value="16">16</option>
+                  <option value="18">18</option>
+                </select>
+              </label>
+              <button class="button button-primary" id="analyze-btn" disabled>▶ Анализировать</button>
+              <button class="button button-danger" id="cancel-analysis" hidden>Остановить</button>
+            </div>
+          </div>
+
+          <div class="analysis-progress" id="analysis-progress" hidden>
+            <div class="progress-label"><span id="progress-text">Подготовка движка…</span><strong id="progress-percent">0%</strong></div>
+            <div class="progress-track"><span id="progress-bar"></span></div>
+            <p>Для каждого хода Stockfish сравнивает выбранный ход с лучшим вариантом. Первый запуск скачивает движок (~1,8 МБ).</p>
+          </div>
+
+          <div class="analysis-layout">
+            <div class="analysis-board-card">
+              <div class="card-heading">
+                <div>
+                  <span class="section-kicker">ПОЗИЦИЯ</span>
+                  <h3 id="analysis-position-label">Начальная позиция</h3>
+                </div>
+                <span class="position-tag" id="analysis-ply-label">0 / 0</span>
+              </div>
+              <div class="board-frame">
+                <div class="board" id="analysis-board" aria-label="Доска анализируемой партии"></div>
+              </div>
+              <div class="move-navigation">
+                <button class="icon-button" data-analysis-action="start" title="В начало">|‹</button>
+                <button class="icon-button" data-analysis-action="prev" title="Предыдущий ход">‹</button>
+                <button class="icon-button" data-analysis-action="next" title="Следующий ход">›</button>
+                <button class="icon-button" data-analysis-action="end" title="В конец">›|</button>
+              </div>
+              <div class="eval-summary" id="eval-summary">
+                <div class="eval-bar"><span id="eval-bar-white"></span></div>
+                <div class="eval-reading"><strong id="eval-value">—</strong><span>оценка позиции</span></div>
+              </div>
+            </div>
+
+            <div class="analysis-side">
+              <div class="moves-card">
+                <div class="card-heading compact-heading">
+                  <div>
+                    <span class="section-kicker">ХОДЫ ПАРТИИ</span>
+                    <h3>Нотация</h3>
+                  </div>
+                  <span class="position-tag" id="move-list-count">0 ходов</span>
+                </div>
+                <div class="move-list" id="move-list"><div class="empty-state">Загрузи партию, чтобы увидеть ходы.</div></div>
+              </div>
+              <div class="review-card">
+                <div class="card-heading compact-heading">
+                  <div>
+                    <span class="section-kicker">ОТЧЁТ ДВИЖКА</span>
+                    <h3>Найденные ошибки</h3>
+                  </div>
+                  <span class="review-count" id="review-count">0</span>
+                </div>
+                <div id="review-list" class="review-list">
+                  <div class="empty-state">После анализа здесь появятся лучшие ходы и объяснения.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="analysis-disclaimer">Оценки зависят от глубины и мощности устройства. «Зевок» и «ошибка» определяются по потере оценки движка, поэтому более глубокий повторный анализ может изменить классификацию.</div>
+        </section>
+
+        <footer class="app-footer">
+          <span>CHESS LAB</span>
+          <span>Дебюты · Анализ · Практика</span>
+        </footer>
+      </main>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
