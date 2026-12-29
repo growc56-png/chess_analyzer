@@ -179,6 +179,15 @@
                   <option value="18">18</option>
                 </select>
               </label>
+              <label class="depth-control">Лучших линий
+                <select id="analysis-lines">
+                  <option value="1">1</option>
+                  <option value="2">2</option>
+                  <option value="3" selected>3</option>
+                  <option value="4">4</option>
+                  <option value="5">5</option>
+                </select>
+              </label>
               <button class="button button-primary" id="analyze-btn" disabled>▶ Анализировать локально</button><button class="button button-quiet" id="server-analyze-btn">Серверный разбор</button>
               <button class="button button-danger" id="cancel-analysis" hidden>Остановить</button>
             </div>
@@ -215,6 +224,18 @@
             </div>
 
             <div class="analysis-side">
+              <div class="best-lines-card">
+                <div class="card-heading compact-heading">
+                  <div>
+                    <span class="section-kicker">STOCKFISH MULTIPV</span>
+                    <h3>Лучшие линии</h3>
+                  </div>
+                  <span class="position-tag">PV</span>
+                </div>
+                <div id="best-lines-list" class="best-lines-list">
+                  <div class="empty-state">Запусти анализ, чтобы увидеть лучшие продолжения.</div>
+                </div>
+              </div>
               <div class="moves-card">
                 <div class="card-heading compact-heading">
                   <div>
