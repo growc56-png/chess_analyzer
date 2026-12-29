@@ -34,8 +34,9 @@ const state = {
     gameTitle: "",
     running: false,
     cancelled: false,
-    depth: 13,
+    depth: 22,
     multiPV: 3,
+    orientation: "white",
     previewFen: null,
     previewTitle: "",
     previewEvalWhite: null,
@@ -490,7 +491,7 @@ function renderAnalysis() {
   $("#analysis-ply-label").textContent = cursor + " / " + count;
   $("#move-list-count").textContent = count + " полуходов";
 
-  renderBoard("analysis-board", fen, "white", { interactive: false, lastMove });
+  renderBoard("analysis-board", fen, analysis.orientation || "white", { interactive: false, lastMove });
 
   const result = cursor ? analysis.results[cursor - 1] : null;
   const currentEval = analysis.previewEvalWhite ?? (
@@ -518,9 +519,11 @@ function renderAnalysis() {
     const blackResult = analysis.results[index + 1];
     groups.push(
       '<div class="move-pair"><span class="move-number">' + (Math.floor(index / 2) + 1) + ".</span>" +
-      '<button class="move-chip ' + (cursor === index + 1 ? "active" : "") + '" data-ply="' + (index + 1) + '">' + escapeHtml(white?.san || "") + "</button>" +
-      '<button class="move-chip ' + (cursor === index + 2 ? "active" : "") + '" data-ply="' + (index + 2) + '"' + (!black ? " disabled" : "") + ">" +
-      escapeHtml(black?.san || "") + "</button></div>"
+      '<span class="move-cell"><button class="move-chip ' + (cursor === index + 1 ? "active" : "") + '" data-ply="' + (index + 1) + '">' + escapeHtml(white?.san || "") + "</button>" +
+      (whiteResult ? '<small class="move-grade ' + escapeHtml(whiteResult.type) + '">' + escapeHtml(moveLabel(whiteResult.type)) + ' · ' + escapeHtml(formatEval(whiteResult.evalWhiteAfter)) + '</small>' : "") + '</span>' +
+      '<span class="move-cell"><button class="move-chip ' + (cursor === index + 2 ? "active" : "") + '" data-ply="' + (index + 2) + '"' + (!black ? " disabled" : "") + ">" +
+      escapeHtml(black?.san || "") + "</button>" +
+      (blackResult ? '<small class="move-grade ' + escapeHtml(blackResult.type) + '">' + escapeHtml(moveLabel(blackResult.type)) + ' · ' + escapeHtml(formatEval(blackResult.evalWhiteAfter)) + '</small>' : "") + '</span></div>'
     );
   }
   $("#move-list").innerHTML = groups.length ? groups.join("") : '<div class="empty-state">Загрузи партию, чтобы увидеть ходы.</div>';
@@ -768,8 +771,8 @@ async function runAnalysis() {
   analysis.running = true;
   analysis.cancelled = false;
   analysis.results = [];
-  analysis.depth = Number($("#analysis-depth").value) || 13;
-  analysis.multiPV = Number($("#analysis-lines").value) || 3;
+  analysis.depth = 22;
+  analysis.multiPV = 3;
   analysis.previewFen = null;
   analysis.previewTitle = "";
   analysis.previewEvalWhite = null;
@@ -963,6 +966,21 @@ document.addEventListener("click", (event) => {
   }
 });
 
+document.addEventListener("keydown", (event) => {
+  if (state.page !== "analysis" || event.altKey || event.ctrlKey || event.metaKey) return;
+  const target = event.target;
+  if (target && (target.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(target.tagName))) return;
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  if (!state.analysis.records.length) return;
+  event.preventDefault();
+  state.analysis.cursor = Math.max(0, Math.min(state.analysis.records.length,
+    state.analysis.cursor + (event.key === "ArrowRight" ? 1 : -1)));
+  state.analysis.previewFen = null;
+  state.analysis.previewTitle = "";
+  state.analysis.previewEvalWhite = null;
+  renderAnalysis();
+});
+
 $("#save-lichess-token").addEventListener("click", () => {
   const token = $("#lichess-token").value.trim();
   const status = $("#lichess-token-status");
@@ -1094,7 +1112,9 @@ async function searchGmGames() {
     if (!response.ok) throw new Error(data.detail || "Не удалось загрузить партии.");
     $("#gm-games-title").textContent = data.username;
     $("#gm-games-count").textContent = data.games.length + " партий";
-    $("#gm-search-status").textContent = "Показаны последние публичные партии, доступные через Lichess.";
+    const sourcePill = document.querySelector("#masters-page .source-pill");
+    if (sourcePill) sourcePill.textContent = data.platform === "chess.com" ? "Chess.com · публичные партии" : "Lichess · резервный источник";
+    $("#gm-search-status").textContent = "Показаны последние публичные партии Chess.com.";
     $("#gm-games-list").innerHTML = data.games.length ? data.games.map((g, i) =>
       '<button type="button" class="gm-game-row" data-gm-game="' + i + '" title="Открыть партию и сразу запустить анализ">' +
       '<span class="gm-game-main"><strong>' + escapeHtml(g.opening || "Дебют не указан") +
