@@ -1,0 +1,828 @@
+import { Chess } from "chess.js";
+import "./styles.css";
+
+const $ = (selector) => document.querySelector(selector);
+const PIECES = {
+  w: { k: "♔", q: "♕", r: "♖", b: "♗", n: "♘", p: "♙" },
+  b: { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" }
+};
+const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+const EXPLORER_URL = "https://explorer.lichess.ovh/masters";
+const SAMPLE_PGN = '[Event "Chess Lab practice"]\n[Site "Chess Lab"]\n[Date "2026.12.29"]\n[White "White"]\n[Black "Black"]\n[Result "1-0"]\n\n1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0';
+
+const state = {
+  page: "openings",
+  opening: {
+    color: "white",
+    line: [],
+    data: null,
+    loading: false,
+    error: "",
+    requestId: 0,
+    orientation: "white",
+    selected: null,
+    legal: []
+  },
+  analysis: {
+    records: [],
+    results: [],
+    cursor: 0,
+    headers: {},
+    gameTitle: "",
+    running: false,
+    cancelled: false,
+    depth: 13,
+    error: ""
+  }
+};
+
+let engineWorker = null;
+let engineReadyPromise = null;
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[char]);
+}
+
+function formatCount(value) {
+  const number = Number(value || 0);
+  if (number >= 1_000_000) return (number / 1_000_000).toFixed(1) + " млн";
+  if (number >= 10_000) return Math.round(number / 1000) + " тыс.";
+  if (number >= 1_000) return (number / 1000).toFixed(1) + " тыс.";
+  return String(number);
+}
+
+function uciToMove(game, uci) {
+  if (!uci || uci.length < 4) return null;
+  const from = uci.slice(0, 2);
+  const to = uci.slice(2, 4);
+  const promotion = uci.length > 4 ? uci[4].toLowerCase() : undefined;
+  try {
+    return game.move({ from, to, ...(promotion ? { promotion } : {}) });
+  } catch {
+    return null;
+  }
+}
+
+function uciForMove(move) {
+  return move.from + move.to + (move.promotion || "");
+}
+
+function explorerUci(move) {
+  const uci = move.uci || "";
+  if (move.san === "O-O" && uci.length >= 4) {
+    return uci.slice(0, 2) + (uci[0] + "g") + (uci.length > 4 ? uci.slice(4) : "");
+  }
+  if (move.san === "O-O-O" && uci.length >= 4) {
+    return uci.slice(0, 2) + (uci[0] + "c") + (uci.length > 4 ? uci.slice(4) : "");
+  }
+  return uci;
+}
+
+function gameFromLine(line) {
+  const game = new Chess();
+  for (const uci of line) {
+    if (!uciToMove(game, uci)) break;
+  }
+  return game;
+}
+
+function lineToSan(line) {
+  const game = new Chess();
+  const sans = [];
+  for (const uci of line) {
+    const move = uciToMove(game, uci);
+    if (!move) break;
+    sans.push(move.san);
+  }
+  return sans;
+}
+
+function renderBoard(boardId, fen, orientation = "white", options = {}) {
+  const board = document.getElementById(boardId);
+  if (!board) return;
+  let game;
+  try {
+    game = new Chess(fen || START_FEN);
+  } catch {
+    game = new Chess();
+  }
+
+  const ranks = orientation === "white" ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8];
+  const files = orientation === "white" ? ["a", "b", "c", "d", "e", "f", "g", "h"] : ["h", "g", "f", "e", "d", "c", "b", "a"];
+  const legal = new Set(options.legalTargets || []);
+  const last = options.lastMove || null;
+  const selected = options.selected || "";
+  let html = "";
+
+  ranks.forEach((rank, rowIndex) => {
+    files.forEach((file, columnIndex) => {
+      const square = file + rank;
+      const piece = game.get(square);
+      const isDark = ((columnIndex + rank) % 2) === 1;
+      const classes = ["square", isDark ? "dark" : "light"];
+      if (selected === square) classes.push("selected");
+      if (last && (last.from === square || last.to === square)) classes.push("last-move");
+      if (legal.has(square)) classes.push(piece ? "legal-capture" : "legal-target");
+      const showRank = columnIndex === 0;
+      const showFile = rowIndex === 7;
+      html += '<button type="button" class="' + classes.join(" ") + '" data-square="' + square + '" aria-label="' + square + '"' +
+        (options.interactive ? "" : " tabindex="-1"") + ">";
+      if (piece) html += '<span class="piece ' + (piece.color === "w" ? "white" : "black") + '">' + PIECES[piece.color][piece.type] + "</span>";
+      if (showRank) html += '<span class="coord">' + rank + "</span>";
+      if (showFile) html += '<span class="coord" style="left:auto;right:3px;bottom:1px">' + file + "</span>";
+      html += "</button>";
+    });
+  });
+  board.innerHTML = html;
+  board.dataset.interactive = options.interactive ? "true" : "false";
+}
+
+function showPage(page) {
+  state.page = page;
+  document.querySelectorAll(".nav-link").forEach((button) => {
+    button.classList.toggle("active", button.dataset.page === page);
+  });
+  document.querySelectorAll(".page").forEach((section) => {
+    section.classList.toggle("active", section.id === page + "-page");
+  });
+  $("#page-title").textContent = page === "openings" ? "Дебюты" : "Анализатор";
+  if (page === "openings" && !state.opening.data && !state.opening.loading) {
+    loadOpeningPosition();
+  }
+}
+
+async function loadOpeningPosition() {
+  const opening = state.opening;
+  const requestId = ++opening.requestId;
+  opening.loading = true;
+  opening.error = "";
+  renderOpening();
+
+  const params = new URLSearchParams({
+    moves: "12",
+    topGames: "0"
+  });
+  if (opening.line.length) params.set("play", opening.line.join(","));
+
+  try {
+    const response = await fetch(EXPLORER_URL + "?" + params.toString(), {
+      headers: { Accept: "application/json" }
+    });
+    if (!response.ok) {
+      if (response.status === 429) throw new Error("База временно ограничила запросы. Подожди минуту и попробуй снова.");
+      throw new Error("Не удалось получить данные дебютной базы (HTTP " + response.status + ").");
+    }
+    const data = await response.json();
+    if (requestId !== opening.requestId) return;
+    opening.data = data;
+    opening.error = "";
+  } catch (error) {
+    if (requestId !== opening.requestId) return;
+    opening.error = error?.message || "Не удалось подключиться к базе Lichess.";
+  } finally {
+    if (requestId === opening.requestId) {
+      opening.loading = false;
+      renderOpening();
+    }
+  }
+}
+
+function renderOpening() {
+  const opening = state.opening;
+  const game = gameFromLine(opening.line);
+  const lastUci = opening.line.at(-1);
+  let lastMove = null;
+  if (lastUci) lastMove = { from: lastUci.slice(0, 2), to: lastUci.slice(2, 4) };
+
+  const san = lineToSan(opening.line);
+  const turn = game.turn();
+  const turnName = turn === "w" ? "белых" : "чёрных";
+  const repertoireName = opening.color === "white" ? "белых" : "чёрных";
+  const openingName = opening.data?.opening?.name || (opening.line.length ? "Продолжение позиции" : "Начальная позиция");
+  const eco = opening.data?.opening?.eco || "—";
+
+  $("#opening-board-title").textContent = openingName;
+  $("#opening-turn").textContent = "Ход " + turnName;
+  $("#opening-name").textContent = openingName;
+  $("#opening-eco").textContent = opening.line.length ? "Продолжай линию и сравнивай ответы соперника." : "Выбери первый ход, чтобы начать.";
+  $("#opening-eco-badge").textContent = "ECO " + eco;
+  $("#opening-path").textContent = san.length ? san.map((move, index) => {
+    const prefix = index % 2 === 0 ? (Math.floor(index / 2) + 1) + "." : "";
+    return (prefix ? prefix + " " : "") + move;
+  }).join("  ") : "Позиция не выбрана";
+
+  const yourTurn = (opening.color === "white" && turn === "w") || (opening.color === "black" && turn === "b");
+  if (opening.line.length === 0) {
+    $("#opening-choices-title").textContent = opening.color === "white" ? "Первые ходы белых" : "Выбери первый ход белых";
+    $("#opening-choices-subtitle").textContent = opening.color === "white" ? "Выбери начало своего репертуара" : "Сначала укажи, с чего начинает соперник";
+  } else {
+    $("#opening-choices-title").textContent = yourTurn ? "Твой ход за " + repertoireName : "Ответ соперника";
+    $("#opening-choices-subtitle").textContent = yourTurn ? "Выбери продолжение, которое хочешь изучить" : "Посмотри, как чаще всего отвечают в мастерских партиях";
+  }
+
+  const moves = opening.data?.moves || [];
+  const total = moves.reduce((sum, move) => sum + Number(move.white || 0) + Number(move.draws || 0) + Number(move.black || 0), 0);
+  $("#opening-moves-count").textContent = total ? formatCount(total) + " игр" : "—";
+
+  if (opening.loading) {
+    $("#opening-moves").innerHTML = '<div class="loading-state"><span class="loader"></span> Загружаем варианты из базы…</div>';
+    return;
+  }
+  if (opening.error) {
+    $("#opening-moves").innerHTML = '<div class="error-state">' + escapeHtml(opening.error) + '<button type="button" data-opening-action="retry">Повторить запрос</button></div>';
+    return;
+  }
+  if (!moves.length) {
+    $("#opening-moves").innerHTML = '<div class="empty-state">В базе не найдено продолжений для этой позиции. Попробуй вернуться на ход назад.</div>';
+    return;
+  }
+
+  $("#opening-moves").innerHTML = moves.slice(0, 12).map((move) => {
+    const count = Number(move.white || 0) + Number(move.draws || 0) + Number(move.black || 0);
+    const frequency = total ? (count / total) * 100 : 0;
+    const percent = Math.max(1, Math.min(100, frequency));
+    return '<button class="opening-move" type="button" data-opening-move="' + escapeHtml(explorerUci(move)) + '"' + (opening.loading ? " disabled" : "") + ">" +
+      '<span class="move-san">' + escapeHtml(move.san || "?") + "</span>" +
+      '<span class="move-bar-wrap"><span class="move-bar-label"><span>' + frequency.toFixed(1) + "% партий</span><span>' + formatCount(count) + '</span></span><span class="move-bar"><span style="width:' + percent.toFixed(1) + '%"></span></span></span>' +
+      '<span class="move-record">из ' + formatCount(total) + "</span>" +
+      "</button>";
+  }).join("");
+
+  renderBoard("opening-board", game.fen(), opening.orientation, {
+    interactive: true,
+    selected: opening.selected,
+    legalTargets: opening.legal,
+    lastMove
+  });
+}
+
+function selectOpeningSide(color) {
+  state.opening.color = color;
+  state.opening.line = [];
+  state.opening.selected = null;
+  state.opening.legal = [];
+  document.querySelectorAll("[data-side]").forEach((button) => {
+    button.classList.toggle("active", button.dataset.side === color);
+  });
+  loadOpeningPosition();
+}
+
+function addOpeningMove(uci) {
+  if (state.opening.loading || !uci) return;
+  state.opening.line.push(uci);
+  state.opening.selected = null;
+  state.opening.legal = [];
+  loadOpeningPosition();
+}
+
+function handleOpeningSquare(square) {
+  const opening = state.opening;
+  if (opening.loading) return;
+  const game = gameFromLine(opening.line);
+
+  if (opening.selected) {
+    const attempted = uciToMove(game, opening.selected + square);
+    if (attempted) {
+      opening.line.push(uciForMove(attempted));
+      opening.selected = null;
+      opening.legal = [];
+      loadOpeningPosition();
+      return;
+    }
+  }
+
+  const piece = game.get(square);
+  if (piece && piece.color === game.turn()) {
+    opening.selected = square;
+    opening.legal = game.moves({ square, verbose: true }).map((move) => move.to);
+  } else {
+    opening.selected = null;
+    opening.legal = [];
+  }
+  renderOpening();
+}
+
+function parsePgn(pgn) {
+  const game = new Chess();
+  game.loadPgn(pgn, { strict: false });
+  const headers = game.getHeaders();
+  const verboseMoves = game.history({ verbose: true });
+  const startFen = headers.FEN || START_FEN;
+  const replay = new Chess(startFen);
+  const records = [];
+
+  for (let index = 0; index < verboseMoves.length; index += 1) {
+    const move = verboseMoves[index];
+    const fenBefore = replay.fen();
+    const played = replay.move({
+      from: move.from,
+      to: move.to,
+      ...(move.promotion ? { promotion: move.promotion } : {})
+    });
+    if (!played) throw new Error("Не удалось прочитать ход " + (index + 1) + ".");
+    records.push({
+      index,
+      color: played.color,
+      san: played.san,
+      from: played.from,
+      to: played.to,
+      promotion: played.promotion,
+      uci: uciForMove(played),
+      fenBefore,
+      fenAfter: replay.fen()
+    });
+  }
+
+  return { records, headers, startFen };
+}
+
+function loadPgn(pgn) {
+  const message = $("#pgn-message");
+  try {
+    const parsed = parsePgn(pgn);
+    if (!parsed.records.length) throw new Error("В PGN не найдены шахматные ходы.");
+    state.analysis.records = parsed.records;
+    state.analysis.results = [];
+    state.analysis.cursor = 0;
+    state.analysis.headers = parsed.headers;
+    state.analysis.gameTitle = parsed.headers.Event || (
+      (parsed.headers.White || "Белые") + " — " + (parsed.headers.Black || "Чёрные")
+    );
+    state.analysis.startFen = parsed.startFen;
+    state.analysis.error = "";
+    message.textContent = "Партия загружена: " + parsed.records.length + " полуходов.";
+    message.style.color = "#66836b";
+    $("#analysis-game-title").textContent = state.analysis.gameTitle;
+    $("#analysis-game-meta").textContent =
+      (parsed.headers.White || "Белые") + " vs " + (parsed.headers.Black || "Чёрные") +
+      " · " + parsed.records.length + " полуходов";
+    $("#analyze-btn").disabled = false;
+    renderAnalysis();
+    renderReview();
+  } catch (error) {
+    message.textContent = error?.message || "Не удалось прочитать PGN. Проверь запись ходов.";
+    message.style.color = "#a15b54";
+  }
+}
+
+function getPositionAt(cursor) {
+  if (cursor <= 0) return state.analysis.startFen || START_FEN;
+  return state.analysis.records[cursor - 1]?.fenAfter || START_FEN;
+}
+
+function getLastMoveAt(cursor) {
+  if (cursor <= 0) return null;
+  const move = state.analysis.records[cursor - 1];
+  return move ? { from: move.from, to: move.to } : null;
+}
+
+function formatEval(cp) {
+  if (cp >= 9900) return "+M";
+  if (cp <= -9900) return "−M";
+  const value = cp / 100;
+  return (value > 0 ? "+" : "") + value.toFixed(1);
+}
+
+function renderAnalysis() {
+  const analysis = state.analysis;
+  const count = analysis.records.length;
+  const cursor = Math.max(0, Math.min(analysis.cursor, count));
+  analysis.cursor = cursor;
+  const fen = getPositionAt(cursor);
+  const lastMove = getLastMoveAt(cursor);
+  const lastRecord = cursor ? analysis.records[cursor - 1] : null;
+  const title = lastRecord
+    ? "После " + (lastRecord.color === "w" ? (Math.floor(lastRecord.index / 2) + 1) + ". " : (Math.floor(lastRecord.index / 2) + 1) + "... ") + lastRecord.san
+    : "Начальная позиция";
+
+  $("#analysis-position-label").textContent = title;
+  $("#analysis-ply-label").textContent = cursor + " / " + count;
+  $("#move-list-count").textContent = count + " полуходов";
+
+  renderBoard("analysis-board", fen, "white", { interactive: false, lastMove });
+
+  const result = cursor ? analysis.results[cursor - 1] : null;
+  const evalCp = result?.evalWhiteAfter ?? result?.evalWhiteBefore ?? 0;
+  $("#eval-value").textContent = result ? formatEval(evalCp) : "—";
+  const width = Math.max(3, Math.min(97, 50 + evalCp / 34));
+  $("#eval-bar-white").style.width = width + "%";
+
+  const groups = [];
+  for (let index = 0; index < count; index += 2) {
+    const white = analysis.records[index];
+    const black = analysis.records[index + 1];
+    const whiteResult = analysis.results[index];
+    const blackResult = analysis.results[index + 1];
+    groups.push(
+      '<div class="move-pair"><span class="move-number">' + (Math.floor(index / 2) + 1) + ".</span>" +
+      '<button class="move-chip ' + (cursor === index + 1 ? "active" : "") + '" data-ply="' + (index + 1) + '">' + escapeHtml(white?.san || "") + "</button>" +
+      '<button class="move-chip ' + (cursor === index + 2 ? "active" : "") + '" data-ply="' + (index + 2) + '"' + (!black ? " disabled" : "") + ">" +
+      escapeHtml(black?.san || "") + "</button></div>"
+    );
+  }
+  $("#move-list").innerHTML = groups.length ? groups.join("") : '<div class="empty-state">Загрузи партию, чтобы увидеть ходы.</div>';
+}
+
+function scoreFromEngine(tokens) {
+  const scoreIndex = tokens.indexOf("score");
+  if (scoreIndex < 0 || !tokens[scoreIndex + 1] || !tokens[scoreIndex + 2]) return null;
+  const type = tokens[scoreIndex + 1];
+  const amount = Number(tokens[scoreIndex + 2]);
+  if (!Number.isFinite(amount)) return null;
+  if (type === "mate") {
+    return amount > 0 ? 10000 - Math.min(99, Math.abs(amount)) * 10 : -10000 + Math.min(99, Math.abs(amount)) * 10;
+  }
+  return type === "cp" ? amount : null;
+}
+
+function parseInfoLine(line) {
+  const tokens = line.trim().split(/\s+/);
+  if (tokens[0] !== "info") return null;
+  const depthIndex = tokens.indexOf("depth");
+  const depth = depthIndex >= 0 ? Number(tokens[depthIndex + 1]) : 0;
+  const multiIndex = tokens.indexOf("multipv");
+  const multiPV = multiIndex >= 0 ? Number(tokens[multiIndex + 1]) : 1;
+  const score = scoreFromEngine(tokens);
+  const pvIndex = tokens.indexOf("pv");
+  const pv = pvIndex >= 0 ? tokens.slice(pvIndex + 1) : [];
+  if (score === null) return null;
+  return { depth, multiPV, score, pv };
+}
+
+function waitForEngineToken(token, sendCommand, timeoutMs = 120000) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      engineWorker?.removeEventListener("message", listener);
+      reject(new Error("Stockfish не ответил вовремя (" + token + ")."));
+    }, timeoutMs);
+    const listener = (event) => {
+      if (String(event.data).includes(token)) {
+        clearTimeout(timer);
+        engineWorker.removeEventListener("message", listener);
+        resolve();
+      }
+    };
+    engineWorker.addEventListener("message", listener);
+    sendCommand();
+  });
+}
+
+async function ensureEngine() {
+  if (engineReadyPromise) return engineReadyPromise;
+  engineReadyPromise = (async () => {
+    const engineBase = import.meta.env.BASE_URL || "/";
+    const engineURL = new URL(engineBase + "engine/stockfish-19-lite-single.js", window.location.href);
+    engineWorker = new Worker(engineURL);
+    await waitForEngineToken("uciok", () => engineWorker.postMessage("uci"));
+    await waitForEngineToken("readyok", () => engineWorker.postMessage("isready"));
+    return true;
+  })().catch((error) => {
+    engineReadyPromise = null;
+    engineWorker?.terminate();
+    engineWorker = null;
+    throw error;
+  });
+  return engineReadyPromise;
+}
+
+function searchPosition(fen, depth, multiPV = 1) {
+  return new Promise((resolve, reject) => {
+    if (!engineWorker) {
+      reject(new Error("Движок ещё не запущен."));
+      return;
+    }
+    const infos = new Map();
+    const timer = setTimeout(() => {
+      engineWorker.removeEventListener("message", listener);
+      reject(new Error("Истекло время ожидания ответа Stockfish."));
+    }, 180000);
+
+    const listener = (event) => {
+      const line = String(event.data || "").trim();
+      if (line.startsWith("info ")) {
+        const info = parseInfoLine(line);
+        if (info) {
+          const previous = infos.get(info.multiPV);
+          if (!previous || info.depth >= previous.depth) infos.set(info.multiPV, info);
+        }
+      } else if (line.startsWith("bestmove ")) {
+        clearTimeout(timer);
+        engineWorker.removeEventListener("message", listener);
+        const bestmove = line.split(/\s+/)[1] || "";
+        const best = infos.get(1) || { depth: 0, score: 0, pv: [] };
+        resolve({
+          bestmove,
+          score: best.score,
+          depth: best.depth,
+          pv: best.pv,
+          lines: Array.from(infos.values()).sort((a, b) => a.multiPV - b.multiPV)
+        });
+      }
+    };
+
+    engineWorker.addEventListener("message", listener);
+    engineWorker.postMessage("setoption name MultiPV value " + multiPV);
+    engineWorker.postMessage("position fen " + fen);
+    engineWorker.postMessage("go depth " + depth);
+  });
+}
+
+function pvToSan(fen, pv, limit = 8) {
+  const game = new Chess(fen);
+  const sans = [];
+  for (const uci of (pv || []).slice(0, limit)) {
+    const move = uciToMove(game, uci);
+    if (!move) break;
+    sans.push(move.san);
+  }
+  return sans;
+}
+
+function sanForUci(fen, uci) {
+  const game = new Chess(fen);
+  return uciToMove(game, uci)?.san || uci || "—";
+}
+
+function classifyMove(loss, bestScore, actualScore, bestSan) {
+  if (loss >= 110 && bestScore >= 250 && actualScore < 100) return "missed";
+  if (loss >= 250) return "blunder";
+  if (loss >= 130) return "mistake";
+  if (loss >= 55) return "inaccuracy";
+  if (loss <= 20) return "best";
+  return "good";
+}
+
+function moveLabel(type) {
+  return ({
+    missed: "Упущенная возможность",
+    blunder: "Зевок",
+    mistake: "Ошибка",
+    inaccuracy: "Неточность",
+    best: "Лучший ход",
+    good: "Хороший ход"
+  })[type] || "Разбор";
+}
+
+function explainMove(record, result) {
+  const mover = record.color === "w" ? "Белые" : "Чёрные";
+  const opponent = record.color === "w" ? "чёрные" : "белые";
+  const reply = result.actualPvSan?.[0];
+  const best = result.bestSan;
+  const line = result.bestPvSan.join(" ");
+  const loss = (result.loss / 100).toFixed(1);
+
+  if (result.type === "missed") {
+    return mover + " упустили сильную возможность. Лучший ход " + best +
+      (line ? " сохранял выигрышный перевес: " + line + "." : ".") +
+      " После сыгранного хода преимущество заметно уменьшилось.";
+  }
+  if (result.type === "blunder" || result.type === "mistake") {
+    if (reply && reply.includes("#")) {
+      return "После " + record.san + " " + opponent + " получают матовую атаку: " + reply +
+        ". Нужно было проверить угрозы королю перед ходом.";
+    }
+    if (reply && reply.includes("x")) {
+      return "После " + record.san + " у соперника появляется сильное взятие " + reply +
+        ". Проверь, какую фигуру или пешку оставляет под ударом эта позиция.";
+    }
+    if (best && best.includes("x") && !record.san.includes("x")) {
+      return "Ты пропустил тактическое взятие " + best +
+        ". Оно позволяло получить материал или создать решающую угрозу.";
+    }
+    return "После " + record.san + " оценка ухудшилась примерно на " + loss +
+      " пешки. Сильнейший ответ соперника — " + (reply || "найти защитный ресурс") +
+      ". Лучший ход для тебя был " + best + ".";
+  }
+  if (result.type === "inaccuracy") {
+    return "Ход playable, но не самый точный. " + best +
+      " сохранял больше преимуществ; после " + record.san +
+      " сопернику проще уравнять игру.";
+  }
+  if (result.type === "best") return "Ты сыграл лучший ход по версии Stockfish. Так держать.";
+  return "Ход практически не испортил позицию. Более точным продолжением было " + best + ".";
+}
+
+function renderReview() {
+  const analysis = state.analysis;
+  const issues = analysis.results.filter((result) => !["best", "good"].includes(result.type));
+  $("#review-count").textContent = String(issues.length);
+
+  if (!analysis.results.length) {
+    $("#review-list").innerHTML = '<div class="empty-state">После анализа здесь появятся лучшие ходы и объяснения.</div>';
+    return;
+  }
+  if (!issues.length) {
+    $("#review-list").innerHTML = '<div class="empty-state">Серьёзных ошибок не найдено. Большинство ходов было точным.</div>';
+    return;
+  }
+
+  $("#review-list").innerHTML = issues.map((result) => {
+    const record = analysis.records[result.index];
+    const moveNumber = Math.floor(result.index / 2) + 1;
+    const prefix = record.color === "w" ? moveNumber + ". " : moveNumber + "... ";
+    const bestLine = result.bestPvSan.length ? result.bestPvSan.join(" ") : result.bestSan;
+    const replyLine = result.actualPvSan.length ? result.actualPvSan.slice(0, 5).join(" ") : "";
+    return '<article class="review-item ' + result.type + '">' +
+      '<div class="review-item-head"><span class="review-move">' + prefix + escapeHtml(record.san) + '</span>' +
+      '<span class="review-tag">' + moveLabel(result.type) + '</span></div>' +
+      '<div class="review-loss">Потеряно: ' + (result.loss / 100).toFixed(1) + ' пешки · глубина ' + result.depth + '</div>' +
+      '<p class="review-explanation">' + escapeHtml(result.explanation) + '</p>' +
+      '<div class="review-line"><span class="review-line-label">ЛУЧШЕЕ ПРОДОЛЖЕНИЕ</span>' +
+      '<div class="review-line-text">' + escapeHtml(bestLine || "Вариант не получен") + '</div>' +
+      (replyLine ? '<div class="review-reply">После сыгранного хода: ' + escapeHtml(replyLine) + '</div>' : "") +
+      '</div><button class="text-button" type="button" data-ply="' + (result.index + 1) + '">Показать позицию ↗</button></article>';
+  }).join("");
+}
+
+function updateAnalysisProgress(done, total, message) {
+  const percent = total ? Math.round((done / total) * 100) : 0;
+  $("#progress-text").textContent = message;
+  $("#progress-percent").textContent = percent + "%";
+  $("#progress-bar").style.width = percent + "%";
+}
+
+async function runAnalysis() {
+  const analysis = state.analysis;
+  if (!analysis.records.length || analysis.running) return;
+  analysis.running = true;
+  analysis.cancelled = false;
+  analysis.results = [];
+  analysis.depth = Number($("#analysis-depth").value) || 13;
+  $("#analyze-btn").disabled = true;
+  $("#cancel-analysis").hidden = false;
+  $("#analysis-progress").hidden = false;
+  $("#review-list").innerHTML = '<div class="loading-state"><span class="loader"></span> Движок анализирует партию…</div>';
+  $("#review-count").textContent = "…";
+
+  try {
+    updateAnalysisProgress(0, analysis.records.length, "Запуск Stockfish 19…");
+    await ensureEngine();
+
+    for (let index = 0; index < analysis.records.length; index += 1) {
+      if (analysis.cancelled) break;
+      const record = analysis.records[index];
+      updateAnalysisProgress(index, analysis.records.length, "Анализ " + (Math.floor(index / 2) + 1) +
+        (record.color === "w" ? "." : "...") + record.san + " · Stockfish считает вариант");
+
+      const best = await searchPosition(record.fenBefore, analysis.depth, 3);
+      if (analysis.cancelled) break;
+
+      const bestSan = sanForUci(record.fenBefore, best.bestmove);
+      const playedUci = record.uci;
+      const sameMove = best.bestmove.slice(0, 4) === playedUci.slice(0, 4) &&
+        (best.bestmove[4] || "") === (playedUci[4] || "");
+      let actual = null;
+      let actualScoreForMover = best.score;
+
+      if (!sameMove) {
+        actual = await searchPosition(record.fenAfter, analysis.depth, 1);
+        actualScoreForMover = -actual.score;
+      }
+
+      const loss = Math.max(0, best.score - actualScoreForMover);
+      const type = sameMove ? "best" : classifyMove(loss, best.score, actualScoreForMover, bestSan);
+      const bestPvSan = pvToSan(record.fenBefore, best.pv, 8);
+      const actualPvSan = actual ? pvToSan(record.fenAfter, actual.pv, 6) : [];
+      const evalWhiteBefore = record.color === "w" ? best.score : -best.score;
+      const evalWhiteAfter = actual
+        ? (record.color === "w" ? -actual.score : actual.score)
+        : evalWhiteBefore;
+
+      const result = {
+        index,
+        depth: best.depth || analysis.depth,
+        bestmove: best.bestmove,
+        bestSan,
+        bestScore: best.score,
+        actualScore: actualScoreForMover,
+        loss,
+        type,
+        bestPvSan,
+        actualPvSan,
+        evalWhiteBefore,
+        evalWhiteAfter
+      };
+      result.explanation = explainMove(record, result);
+      analysis.results[index] = result;
+
+      updateAnalysisProgress(index + 1, analysis.records.length, "Готово: " + (index + 1) + " из " + analysis.records.length + " ходов");
+    }
+
+    renderReview();
+    renderAnalysis();
+    if (analysis.cancelled) {
+      $("#pgn-message").textContent = "Анализ остановлен. Показаны результаты уже проверенных ходов.";
+      $("#pgn-message").style.color = "#a17c50";
+    } else {
+      updateAnalysisProgress(analysis.records.length, analysis.records.length, "Анализ завершён");
+      $("#pgn-message").textContent = "Готово. Проверено " + analysis.records.length + " полуходов.";
+      $("#pgn-message").style.color = "#66836b";
+    }
+  } catch (error) {
+    $("#review-list").innerHTML = '<div class="error-state">' + escapeHtml(error?.message || "Ошибка движка.") + "</div>";
+    $("#pgn-message").textContent = "Не удалось выполнить анализ. Проверь загрузку Stockfish и обнови страницу.";
+    $("#pgn-message").style.color = "#a15b54";
+  } finally {
+    analysis.running = false;
+    $("#analyze-btn").disabled = !analysis.records.length;
+    $("#cancel-analysis").hidden = true;
+  }
+}
+
+function cancelAnalysis() {
+  state.analysis.cancelled = true;
+  if (engineWorker) engineWorker.postMessage("stop");
+  $("#progress-text").textContent = "Останавливаем анализ…";
+}
+
+document.addEventListener("click", (event) => {
+  const nav = event.target.closest("[data-page]");
+  if (nav) {
+    showPage(nav.dataset.page);
+    return;
+  }
+
+  const side = event.target.closest("[data-side]");
+  if (side) {
+    selectOpeningSide(side.dataset.side);
+    return;
+  }
+
+  const openingMove = event.target.closest("[data-opening-move]");
+  if (openingMove) {
+    addOpeningMove(openingMove.dataset.openingMove);
+    return;
+  }
+
+  const openingAction = event.target.closest("[data-opening-action]");
+  if (openingAction) {
+    const action = openingAction.dataset.openingAction;
+    if (action === "back") {
+      state.opening.line.pop();
+      state.opening.selected = null;
+      state.opening.legal = [];
+      loadOpeningPosition();
+    } else if (action === "reset") {
+      state.opening.line = [];
+      state.opening.selected = null;
+      state.opening.legal = [];
+      loadOpeningPosition();
+    } else if (action === "flip") {
+      state.opening.orientation = state.opening.orientation === "white" ? "black" : "white";
+      renderOpening();
+    } else if (action === "retry") {
+      loadOpeningPosition();
+    }
+    return;
+  }
+
+  const square = event.target.closest("#opening-board [data-square]");
+  if (square) {
+    handleOpeningSquare(square.dataset.square);
+    return;
+  }
+
+  const ply = event.target.closest("[data-ply]");
+  if (ply) {
+    state.analysis.cursor = Number(ply.dataset.ply);
+    renderAnalysis();
+    return;
+  }
+
+  const analysisAction = event.target.closest("[data-analysis-action]");
+  if (analysisAction) {
+    const count = state.analysis.records.length;
+    const action = analysisAction.dataset.analysisAction;
+    if (action === "start") state.analysis.cursor = 0;
+    if (action === "prev") state.analysis.cursor = Math.max(0, state.analysis.cursor - 1);
+    if (action === "next") state.analysis.cursor = Math.min(count, state.analysis.cursor + 1);
+    if (action === "end") state.analysis.cursor = count;
+    renderAnalysis();
+  }
+});
+
+$("#load-pgn").addEventListener("click", () => loadPgn($("#pgn-input").value.trim()));
+$("#sample-pgn").addEventListener("click", () => {
+  $("#pgn-input").value = SAMPLE_PGN;
+  loadPgn(SAMPLE_PGN);
+});
+$("#analyze-btn").addEventListener("click", runAnalysis);
+$("#cancel-analysis").addEventListener("click", cancelAnalysis);
+$("#pgn-file").addEventListener("change", async (event) => {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  const text = await file.text();
+  $("#pgn-input").value = text;
+  loadPgn(text);
+  event.target.value = "";
+});
+
+$("#pgn-input").value = SAMPLE_PGN;
+loadPgn(SAMPLE_PGN);
+renderBoard("opening-board", START_FEN, "white", { interactive: true });
+renderOpening();
+loadOpeningPosition();
+
+window.addEventListener("beforeunload", () => engineWorker?.terminate());
