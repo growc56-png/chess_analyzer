@@ -423,9 +423,11 @@ function renderBestLines() {
       for (let step = 0; step < ply; step += 1) {
         if (!uciToMove(game, line.pv[step])) break;
       }
+      const moveNumber = game.moveNumber();
+      const color = game.turn();
       const move = uciToMove(game, uci);
       if (!move) return "";
-      const prefix = move.color === "w" ? game.moveNumber() + ". " : (ply === 0 ? game.moveNumber() + "... " : "");
+      const prefix = color === "w" ? moveNumber + ". " : (ply === 0 ? moveNumber + "... " : "");
       return '<button type="button" class="pv-move" data-pv-line="' + line.multiPV + '" data-pv-ply="' + (ply + 1) + '" data-pv-index="' + index + '">' +
         escapeHtml(prefix + move.san) + '</button>';
     }).join("");
