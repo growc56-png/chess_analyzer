@@ -7,23 +7,23 @@ A browser-based chess study workspace with two sections:
 
 ## Run locally
 
-Requirements: Node.js 20.19+ (or Node.js 22+).
+Requirements: Python 3.10+ and Node.js 20.19+ (or Node.js 22+).
 
-```bash
-npm install
-npm run dev
+Install backend dependencies once:
+
+```powershell
+python -m venv backend/venv
+backend/venv/Scripts/Activate.ps1
+python -m pip install -r backend/requirements.txt
 ```
 
-Open the local URL printed by Vite.
+Start the entire app from the repository root with one command:
 
-## Production build
-
-```bash
-npm run build
-npm run preview
+```powershell
+uvicorn main:app --reload
 ```
 
-The build script copies the lightweight, single-threaded Stockfish WebAssembly engine into the public assets before Vite builds the site.
+On first start, FastAPI installs frontend npm packages (if needed) and builds the site. Then open http://127.0.0.1:8000/ . The same Uvicorn process serves both the website and API.
 
 ## Deploy to GitHub Pages
 
@@ -62,6 +62,6 @@ $env:STOCKFISH_PATH="C:\\path\\to\\stockfish.exe"
 uvicorn main:app --reload --port 8000
 ```
 
-The API health check is available at `http://127.0.0.1:8000/api/health`. The frontend calls the backend at `http://127.0.0.1:8000` by default. Set `localStorage.chesslab_api_base` in the browser to change the API base URL.
+The API health check is available at `http://127.0.0.1:8000/api/health`. The frontend uses same-origin `/api/...` requests, so no separate frontend or backend terminal is needed.
 
 Account linking uses public usernames only; it does not request or store platform passwords. The server fetches up to 30 recent games from each linked account when the profile is refreshed. Server analysis requires a separately installed Stockfish binary; the browser-based Stockfish analyzer remains available without the backend.
