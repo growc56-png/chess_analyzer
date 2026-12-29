@@ -89,6 +89,8 @@ async def masters_games(username: str, max_games: int = 20):
                 games = []
                 for item in raw_games[:max_games]:
                     normalized = normalize_chesscom_game(item, canonical)
+                    normalized["white"] = item.get("white", {}).get("username", "Белые")
+                    normalized["black"] = item.get("black", {}).get("username", "Чёрные")
                     games.append(normalized)
                 return {"username": canonical, "platform": "chess.com", "games": games}
             if profile_response.status_code not in (404, 410):
