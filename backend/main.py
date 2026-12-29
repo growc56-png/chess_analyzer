@@ -69,15 +69,39 @@ async def masters_games(username: str, max_games: int = 20):
     if not re.fullmatch(r"[A-Za-z0-9_-]{2,30}", username):
         raise HTTPException(400, "Некорректный никнейм игрока.")
     max_games = max(1, min(max_games, 30))
-    async with httpx.AsyncClient(timeout=25, follow_redirects=True) as client:
+    headers = {"User-Agent": "ChessAnalyzer/1.0 (public game explorer)"}
+    async with httpx.AsyncClient(timeout=30, follow_redirects=True, headers=headers) as client:
         try:
+            # Chess.com public API: fetch the player's recent monthly archives.
+            profile_response = await client.get(f"https://api.chess.com/pub/player/{username}")
+            if profile_response.status_code == 200:
+                profile = profile_response.json()
+                canonical = profile.get("username", username)
+                archives_response = await client.get(f"https://api.chess.com/pub/player/{canonical}/games/archives")
+                archives_response.raise_for_status()
+                archives = archives_response.json().get("archives", [])[-4:]
+                raw_games = []
+                for archive_url in reversed(archives):
+                    archive_response = await client.get(archive_url)
+                    archive_response.raise_for_status()
+                    raw_games.extend(archive_response.json().get("games", []))
+                raw_games.sort(key=lambda item: item.get("end_time", 0), reverse=True)
+                games = []
+                for item in raw_games[:max_games]:
+                    normalized = normalize_chesscom_game(item, canonical)
+                    games.append(normalized)
+                return {"username": canonical, "platform": "chess.com", "games": games}
+            if profile_response.status_code not in (404, 410):
+                profile_response.raise_for_status()
+
+            # Fallback lets a player found in Lichess autocomplete still be browsed there.
             response = await client.get(
                 f"https://lichess.org/api/games/user/{username}",
                 params={"max": max_games, "moves": "true", "opening": "true"},
-                headers={"Accept": "application/x-ndjson"},
+                headers={"Accept": "application/x-ndjson", **headers},
             )
             if response.status_code == 404:
-                raise HTTPException(404, "Игрок не найден на Lichess.")
+                raise HTTPException(404, "Игрок не найден на Chess.com или Lichess. Проверь точный никнейм.")
             response.raise_for_status()
             import json
             games = []
@@ -90,20 +114,17 @@ async def masters_games(username: str, max_games: int = 20):
                 black = players.get("black", {}).get("user", {}).get("name", "Неизвестно")
                 opening = game.get("opening", {}) or {}
                 games.append({
-                    "id": game.get("id"),
-                    "date": game.get("createdAt", 0) // 1000,
+                    "id": game.get("id"), "date": game.get("createdAt", 0) // 1000,
                     "white": white, "black": black,
-                    "opening": opening.get("name", "Дебют не указан"),
-                    "eco": opening.get("eco", ""),
-                    "result": game.get("status", "finished"),
-                    "url": f"https://lichess.org/{game.get('id')}",
-                    "pgn": game.get("pgn", "")
+                    "opening": opening.get("name", "Дебют не указан"), "eco": opening.get("eco", ""),
+                    "result": game.get("status", "finished"), "url": f"https://lichess.org/{game.get('id')}",
+                    "pgn": game.get("pgn", ""), "platform": "lichess"
                 })
-            return {"username": username, "games": games}
+            return {"username": username, "platform": "lichess", "games": games}
         except HTTPException:
             raise
         except (httpx.HTTPError, ValueError):
-            raise HTTPException(502, "Не удалось загрузить партии игрока.")
+            raise HTTPException(502, "Не удалось загрузить партии с Chess.com.")
 
 @app.get("/api/health")
 def health():
