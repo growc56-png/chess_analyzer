@@ -150,7 +150,7 @@ function showPage(page) {
   document.querySelectorAll(".page").forEach((section) => {
     section.classList.toggle("active", section.id === page + "-page");
   });
-  $("#page-title").textContent = page === "openings" ? "Дебюты" : "Анализатор";
+  $("#page-title").textContent = ({ openings: "Дебюты", analysis: "Анализатор", profile: "Профиль" })[page] || "Chess Lab";
   if (page === "openings" && !state.opening.data && !state.opening.loading) {
     loadOpeningPosition();
   }
@@ -845,7 +845,85 @@ if (getLichessToken()) {
   $("#lichess-token-status").textContent = "Личный токен подключён в этой вкладке.";
 }
 
-$("#load-pgn").addEventListener("click", () => loadPgn($("#pgn-input").value.trim()));
+
+const API_BASE = localStorage.getItem("chesslab_api_base") || "http://127.0.0.1:8000";
+const linkedAccounts = JSON.parse(localStorage.getItem("chesslab_accounts") || "{}");
+let profileGames = [];
+
+function saveLinkedAccounts() {
+  localStorage.setItem("chesslab_accounts", JSON.stringify(linkedAccounts));
+}
+
+function renderGames() {
+  const games = [...profileGames].sort((a, b) => Number(b.date || 0) - Number(a.date || 0));
+  $("#games-count").textContent = games.length ? games.length + " партий загружено" : "Нет загруженных партий";
+  $("#games-list").innerHTML = games.length ? games.map((game) => {
+    const date = game.date ? new Date(Number(game.date) * 1000).toLocaleDateString("ru-RU") : "Дата неизвестна";
+    const platform = game.platform === "chess.com" ? "Chess.com" : "Lichess";
+    const outcomeClass = game.outcome === "Победа" ? "win" : game.outcome === "Поражение" ? "loss" : "draw";
+    return '<article class="game-row"><div class="game-platform ' + (game.platform === "chess.com" ? "chesscom" : "lichess") + '">' + (game.platform === "chess.com" ? "C" : "L") + '</div>' +
+      '<div class="game-main"><strong>' + escapeHtml(game.opponent || "Соперник") + '</strong><span>' + platform + ' · ' + date + '</span></div>' +
+      '<span class="game-color">' + escapeHtml(game.color || "—") + '</span><span class="game-opening">' + escapeHtml(game.opening || "Дебют не определён") + '</span>' +
+      '<span class="game-result ' + outcomeClass + '">' + escapeHtml(game.outcome || "—") + '</span>' +
+      (game.url ? '<a class="game-open" href="' + escapeHtml(game.url) + '" target="_blank" rel="noreferrer">Открыть ↗</a>' : "") +
+      '</article>';
+  }).join("") : '<div class="empty-state">Партии не найдены. Проверь никнейм или привяжи другой аккаунт.</div>';
+}
+
+async function connectChessAccount(platform) {
+  const input = $("#" + platform + "-username");
+  const status = $("#" + platform + "-status");
+  const username = input.value.trim();
+  if (!username) { status.textContent = "Введи никнейм."; return; }
+  status.textContent = "Проверяем аккаунт и загружаем партии…";
+  try {
+    const response = await fetch(API_BASE + "/api/accounts/verify", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ platform: platform === "chesscom" ? "chess.com" : "lichess", username })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || "Не удалось привязать аккаунт.");
+    const key = platform === "chesscom" ? "chess.com" : "lichess";
+    linkedAccounts[key] = data.username;
+    saveLinkedAccounts();
+    status.textContent = "Привязан: " + data.username;
+    input.value = data.username;
+    profileGames = profileGames.filter((game) => game.platform !== key).concat(data.games || []);
+    renderGames();
+  } catch (error) {
+    status.textContent = error.message.includes("Failed to fetch")
+      ? "Backend не запущен. Запусти FastAPI на http://127.0.0.1:8000."
+      : error.message;
+  }
+}
+
+async function refreshProfileGames() {
+  profileGames = [];
+  for (const [platform, username] of Object.entries(linkedAccounts)) {
+    const key = platform === "chess.com" ? "chesscom" : "lichess";
+    $("#" + key + "-username").value = username;
+    $("#" + key + "-status").textContent = "Привязан: " + username;
+    try {
+      const response = await fetch(API_BASE + "/api/accounts/verify", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ platform, username })
+      });
+      const data = await response.json();
+      if (response.ok) profileGames.push(...(data.games || []));
+      else $("#" + key + "-status").textContent = data.detail || "Ошибка загрузки";
+    } catch {
+      $("#" + key + "-status").textContent = "Backend не запущен";
+    }
+  }
+  renderGames();
+}
+
+$("#connect-chesscom").addEventListener("click", () => connectChessAccount("chesscom"));
+$("#connect-lichess").addEventListener("click", () => connectChessAccount("lichess"));
+$("#refresh-games").addEventListener("click", refreshProfileGames);
+if (Object.keys(linkedAccounts).length) refreshProfileGames();
+
+\n$("#load-pgn").addEventListener("click", () => loadPgn($("#pgn-input").value.trim()));
 $("#sample-pgn").addEventListener("click", () => {
   $("#pgn-input").value = SAMPLE_PGN;
   loadPgn(SAMPLE_PGN);
