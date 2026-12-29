@@ -278,6 +278,7 @@ function renderOpening() {
 
 function selectOpeningSide(color) {
   state.opening.color = color;
+  state.opening.orientation = color;
   state.opening.line = [];
   state.opening.selected = null;
   state.opening.legal = [];
