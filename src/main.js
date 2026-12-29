@@ -7,6 +7,7 @@ const PIECES = {
   b: { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" }
 };
 const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+const PIECE_ASSET_BASE = (import.meta.env.BASE_URL || "/") + "pieces/cburnett/";
 const EXPLORER_URL = "https://explorer.lichess.org/masters";
 const LICHESS_TOKEN_KEY = "chesslab_lichess_token";
 const getLichessToken = () => sessionStorage.getItem(LICHESS_TOKEN_KEY) || "";
@@ -37,6 +38,7 @@ const state = {
     multiPV: 3,
     previewFen: null,
     previewTitle: "",
+    previewEvalWhite: null,
     error: ""
   }
 };
@@ -135,7 +137,11 @@ function renderBoard(boardId, fen, orientation = "white", options = {}) {
       const showFile = rowIndex === 7;
       html += '<button type="button" class="' + classes.join(" ") + '" data-square="' + square + '" aria-label="' + square + '"' +
         (options.interactive ? "" : " tabindex='-1'") + ">";
-      if (piece) html += '<span class="piece ' + (piece.color === "w" ? "white" : "black") + '">' + PIECES[piece.color][piece.type] + "</span>";
+      if (piece) {
+        const pieceAsset = PIECE_ASSET_BASE + piece.color + piece.type.toUpperCase() + ".svg";
+        html += '<img class="piece ' + (piece.color === "w" ? "white" : "black") +
+          '" src="' + pieceAsset + '" alt="" draggable="false" loading="eager" decoding="async">';
+      }
       if (showRank) html += '<span class="coord">' + rank + "</span>";
       if (showFile) html += '<span class="coord" style="left:auto;right:3px;bottom:1px">' + file + "</span>";
       html += "</button>";
@@ -368,6 +374,9 @@ function loadPgn(pgn) {
     state.analysis.records = parsed.records;
     state.analysis.results = [];
     state.analysis.cursor = 0;
+    state.analysis.previewFen = null;
+    state.analysis.previewTitle = "";
+    state.analysis.previewEvalWhite = null;
     state.analysis.headers = parsed.headers;
     state.analysis.gameTitle = parsed.headers.Event || (
       (parsed.headers.White || "Белые") + " — " + (parsed.headers.Black || "Чёрные")
@@ -401,10 +410,21 @@ function getLastMoveAt(cursor) {
 }
 
 function formatEval(cp) {
-  if (cp >= 9900) return "+M";
-  if (cp <= -9900) return "−M";
+  const absolute = Math.abs(cp);
+  if (absolute >= 9000) {
+    const mateDistance = Math.max(0, Math.round((10000 - absolute) / 10));
+    return cp > 0 ? "+M" + mateDistance : "−M" + mateDistance;
+  }
   const value = cp / 100;
   return (value > 0 ? "+" : "") + value.toFixed(1);
+}
+
+function evalBarWhiteShare(cp) {
+  if (cp >= 9000) return 100;
+  if (cp <= -9000) return 0;
+  const bounded = Math.max(-1800, Math.min(1800, cp));
+  const share = 100 / (1 + Math.exp(-bounded / 300));
+  return Math.max(1, Math.min(99, share));
 }
 
 function renderBestLines() {
@@ -450,6 +470,7 @@ function previewBestLine(lineNumber, ply, recordIndex) {
   }
   state.analysis.previewFen = game.fen();
   state.analysis.previewTitle = "Линия №" + lineNumber + " · после " + (last?.san || "начала");
+  state.analysis.previewEvalWhite = record.color === "w" ? line.score : -line.score;
   renderAnalysis();
 }
 
@@ -472,11 +493,22 @@ function renderAnalysis() {
   renderBoard("analysis-board", fen, "white", { interactive: false, lastMove });
 
   const result = cursor ? analysis.results[cursor - 1] : null;
-  const evalCp = result?.evalWhiteAfter ?? result?.evalWhiteBefore ?? 0;
+  const currentEval = analysis.previewEvalWhite ?? (
+    cursor === 0
+      ? analysis.results[0]?.evalWhiteBefore
+      : result?.evalWhiteAfter
+  );
+  const evalCp = Number.isFinite(currentEval) ? currentEval : null;
   renderBestLines();
-  $("#eval-value").textContent = result ? formatEval(evalCp) : "—";
-  const width = Math.max(3, Math.min(97, 50 + evalCp / 34));
-  $("#eval-bar-white").style.width = width + "%";
+  $("#eval-value").textContent = evalCp === null ? "—" : formatEval(evalCp);
+  $("#eval-side-label").textContent = evalCp === null
+    ? "Оценка появится после анализа"
+    : analysis.previewFen
+      ? "Оценка в начале выбранной линии"
+      : Math.abs(evalCp) < 20
+        ? "Примерно равная позиция"
+        : evalCp > 0 ? "Преимущество белых" : "Преимущество чёрных";
+  $("#eval-bar-white").style.height = (evalCp === null ? 50 : evalBarWhiteShare(evalCp)) + "%";
 
   const groups = [];
   for (let index = 0; index < count; index += 2) {
@@ -726,6 +758,7 @@ async function runAnalysis() {
   analysis.multiPV = Number($("#analysis-lines").value) || 3;
   analysis.previewFen = null;
   analysis.previewTitle = "";
+  analysis.previewEvalWhite = null;
   $("#analyze-btn").disabled = true;
   $("#cancel-analysis").hidden = false;
   $("#analysis-progress").hidden = false;
@@ -893,6 +926,7 @@ document.addEventListener("click", (event) => {
     state.analysis.cursor = Number(ply.dataset.ply);
     state.analysis.previewFen = null;
     state.analysis.previewTitle = "";
+    state.analysis.previewEvalWhite = null;
     renderAnalysis();
     return;
   }
@@ -907,6 +941,7 @@ document.addEventListener("click", (event) => {
     if (action === "end") state.analysis.cursor = count;
     state.analysis.previewFen = null;
     state.analysis.previewTitle = "";
+    state.analysis.previewEvalWhite = null;
     renderAnalysis();
   }
 });
