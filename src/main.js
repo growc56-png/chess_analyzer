@@ -838,6 +838,8 @@ async function runAnalysis() {
       };
       result.explanation = explainMove(record, result);
       analysis.results[index] = result;
+      // Stream each completed move evaluation into the notation and board while analysis is running.
+      renderAnalysis();
 
       updateAnalysisProgress(index + 1, analysis.records.length, "Готово: " + (index + 1) + " из " + analysis.records.length + " ходов");
     }
