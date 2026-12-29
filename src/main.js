@@ -7,7 +7,9 @@ const PIECES = {
   b: { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" }
 };
 const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-const EXPLORER_URL = "https://explorer.lichess.ovh/masters";
+const EXPLORER_URL = "https://explorer.lichess.org/masters";
+const LICHESS_TOKEN_KEY = "chesslab_lichess_token";
+const getLichessToken = () => sessionStorage.getItem(LICHESS_TOKEN_KEY) || "";
 const SAMPLE_PGN = '[Event "Chess Lab practice"]\n[Site "Chess Lab"]\n[Date "2026.12.29"]\n[White "White"]\n[Black "Black"]\n[Result "1-0"]\n\n1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0';
 
 const state = {
@@ -161,6 +163,14 @@ async function loadOpeningPosition() {
   opening.error = "";
   renderOpening();
 
+  const token = getLichessToken().trim();
+  if (!token) {
+    opening.loading = false;
+    opening.error = "Чтобы открыть дебютную базу, подключи личный API-токен Lichess выше. После подключения варианты будут загружаться из мастерских партий.";
+    renderOpening();
+    return;
+  }
+
   const params = new URLSearchParams({
     moves: "12",
     topGames: "0"
@@ -169,10 +179,16 @@ async function loadOpeningPosition() {
 
   try {
     const response = await fetch(EXPLORER_URL + "?" + params.toString(), {
-      headers: { Accept: "application/json" }
+      headers: {
+        Accept: "application/json",
+        Authorization: "Bearer " + token
+      }
     });
     if (!response.ok) {
-      if (response.status === 429) throw new Error("База временно ограничила запросы. Подожди минуту и попробуй снова.");
+      if (response.status === 401 || response.status === 403) {
+        throw new Error("Lichess не принял токен. Проверь его или создай новый на странице личных API-токенов.");
+      }
+      if (response.status === 429) throw new Error("База временно ограничила запросы. Подожди полную минуту и попробуй снова.");
       throw new Error("Не удалось получить данные дебютной базы (HTTP " + response.status + ").");
     }
     const data = await response.json();
@@ -804,6 +820,29 @@ document.addEventListener("click", (event) => {
     renderAnalysis();
   }
 });
+
+$("#save-lichess-token").addEventListener("click", () => {
+  const token = $("#lichess-token").value.trim();
+  const status = $("#lichess-token-status");
+  if (!token) {
+    status.textContent = "Сначала вставь API-токен из своего аккаунта Lichess.";
+    return;
+  }
+  sessionStorage.setItem(LICHESS_TOKEN_KEY, token);
+  $("#lichess-token").value = "";
+  status.textContent = "Токен сохранён только на время этой вкладки. Проверяем подключение…";
+  loadOpeningPosition();
+});
+$("#clear-lichess-token").addEventListener("click", () => {
+  sessionStorage.removeItem(LICHESS_TOKEN_KEY);
+  $("#lichess-token").value = "";
+  $("#lichess-token-status").textContent = "Токен отключён. Для загрузки дебютной базы подключи его снова.";
+  state.opening.data = null;
+  loadOpeningPosition();
+});
+if (getLichessToken()) {
+  $("#lichess-token-status").textContent = "Личный токен подключён в этой вкладке.";
+}
 
 $("#load-pgn").addEventListener("click", () => loadPgn($("#pgn-input").value.trim()));
 $("#sample-pgn").addEventListener("click", () => {
