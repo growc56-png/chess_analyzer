@@ -59,7 +59,7 @@ async def masters_suggest(q: str):
             response.raise_for_status()
             data = response.json()
             players = data if isinstance(data, list) else data.get("result", [])
-            return {"players": [{"name": p.get("name"), "title": p.get("title"), "id": p.get("id")} for p in players[:12] if p.get("name")]}
+            return {"players": [{"name": p.get("name"), "title": p.get("title"), "id": p.get("id")} for p in players if p.get("name") and p.get("title") in ("GM", "WGM")]}
         except (httpx.HTTPError, ValueError):
             raise HTTPException(502, "Не удалось получить список игроков Lichess.")
 
