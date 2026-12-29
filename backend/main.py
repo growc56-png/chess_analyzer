@@ -88,7 +88,7 @@ def normalize_chesscom_game(game, username):
     own = white if is_white else black
     opponent = black if is_white else white
     result = own.get("result", "")
-    outcome = "Победа" if result == "win" else "Поражение" if result in ("checkmated", "resigned", "timeout", "'abandoned'") else "Ничья"
+    outcome = "Победа" if result == "win" else "Поражение" if result in ("checkmated", "resigned", "timeout", "abandoned") else "Ничья"
     pgn = game.get("pgn", "")
     opening = pgn_header(pgn, "ECOUrl") or pgn_header(pgn, "Opening") or "Не определён"
     return {"id": game.get("url"), "platform": "chess.com", "date": game.get("end_time", 0),
