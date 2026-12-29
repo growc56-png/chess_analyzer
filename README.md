@@ -1,0 +1,42 @@
+# Chess Lab
+
+A browser-based chess study workspace with two sections:
+
+- **Openings** — explore common continuations from the Lichess Masters Opening Explorer.
+- **Analyzer** — load a PGN and review moves with Stockfish 19 running locally in the browser.
+
+## Run locally
+
+Requirements: Node.js 20+.
+
+```bash
+npm install
+npm run dev
+```
+
+Open the local URL printed by Vite.
+
+## Production build
+
+```bash
+npm run build
+npm run preview
+```
+
+The build script copies the lightweight, single-threaded Stockfish WebAssembly engine into the public assets before Vite builds the site.
+
+## Deploy to GitHub Pages
+
+The workflow in `.github/workflows/deploy.yml` builds and deploys the `main` branch to GitHub Pages. In the repository settings, set **Pages → Build and deployment → Source** to **GitHub Actions**.
+
+## Data and engine
+
+- Opening move statistics: [Lichess Opening Explorer](https://lichess.org/api#tag/Opening-Explorer). The Masters database represents over-the-board master games; it is not every game played online.
+- Local move analysis: [Stockfish.js](https://github.com/nmrugg/stockfish.js), version 19.0.2, lite single-threaded WebAssembly build. The engine is downloaded during the build and remains in the browser; moves are not sent to an analysis server.
+- Chess rules and PGN parsing: [chess.js](https://github.com/jhlywa/chess.js).
+
+Stockfish.js is distributed under GPL-3.0. Its license is included in the deployed engine directory.
+
+## Current scope
+
+The opening explorer follows the most frequent master-game continuations dynamically, so users can keep branching from each move rather than relying on a small hard-coded opening list. The analyzer compares each played move with the engine's best continuation and explains large evaluation swings. Engine depth and browser performance depend on the device.
