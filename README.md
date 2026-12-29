@@ -44,24 +44,12 @@ The opening explorer follows the most frequent master-game continuations dynamic
 
 ## Backend API
 
-The optional FastAPI backend provides public username linking for Chess.com and Lichess, recent-game aggregation, and server-side Stockfish review.
-
-Run it in a second terminal:
-
-```bash
-cd backend
-python -m venv .venv
-# Windows PowerShell: .venv\\Scripts\\Activate.ps1
-pip install -r requirements.txt
-```
-
-Set `STOCKFISH_PATH` to an installed Stockfish executable to enable server analysis. For example, in PowerShell:
+FastAPI serves the built frontend and the API from the same origin. Start everything from the repository root with:
 
 ```powershell
-$env:STOCKFISH_PATH="C:\\path\\to\\stockfish.exe"
-uvicorn main:app --reload --port 8000
+uvicorn main:app --reload
 ```
 
-The API health check is available at `http://127.0.0.1:8000/api/health`. The frontend uses same-origin `/api/...` requests, so no separate frontend or backend terminal is needed.
+The first startup installs frontend npm packages if `node_modules` is missing, then builds the frontend. The site is available at `http://127.0.0.1:8000/`; the health check is `http://127.0.0.1:8000/api/health`.
 
-Account linking uses public usernames only; it does not request or store platform passwords. The server fetches up to 30 recent games from each linked account when the profile is refreshed. Server analysis requires a separately installed Stockfish binary; the browser-based Stockfish analyzer remains available without the backend.
+Account linking uses public usernames only; it does not request or store platform passwords. The server fetches up to 30 recent games from each linked account when the profile is refreshed. The built-in browser analyzer uses Stockfish WebAssembly and works without a separate Stockfish executable. The optional **Server review** button requires `STOCKFISH_PATH` to point to an installed Stockfish binary.
