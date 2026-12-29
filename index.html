@@ -22,6 +22,7 @@
             <span>Дебюты</span>
           </button>
           <button class="nav-link" data-page="profile"><span class="nav-icon">◎</span><span>Профиль</span></button>
+          <button class="nav-link" data-page="masters"><span class="nav-icon">♔</span><span>Партии гроссмейстеров</span></button>
           <button class="nav-link" data-page="analysis">
             <span class="nav-icon">◫</span>
             <span>Анализатор</span>
@@ -243,7 +244,18 @@
         </section>
 
 
-        <section class="page" id="profile-page">
+<section class="page" id="masters-page">
+          <div class="page-lead"><div><h2>Партии гроссмейстеров</h2><p>Найди игрока по нику, выбери его партию и изучи дебют и продолжение.</p></div><div class="source-pill">Lichess · публичные партии</div></div>
+          <div class="gm-search-card">
+            <label for="gm-search">Никнейм гроссмейстера</label>
+            <div class="gm-search-row"><input id="gm-search" list="gm-suggestions" autocomplete="off" placeholder="Например, Magnus или DrNykterstein"><datalist id="gm-suggestions"></datalist><button class="button button-primary" id="gm-search-btn">Найти партии</button></div>
+            <div id="gm-search-status" class="profile-status">Начни вводить ник — появятся подсказки игроков Lichess. Например, Magnus Carlsen — DrNykterstein.</div>
+          </div>
+          <div class="games-panel"><div class="games-panel-head"><div><span class="section-kicker">НАЙДЕННЫЕ ПАРТИИ</span><h3 id="gm-games-title">Выбери гроссмейстера</h3></div><span class="position-tag" id="gm-games-count">0 партий</span></div><div id="gm-games-list" class="gm-games-list"><div class="empty-state">Здесь появятся партии, соперники и названия дебютов.</div></div></div>
+          <div class="games-panel gm-selected" id="gm-selected-panel" hidden><div class="games-panel-head"><div><span class="section-kicker">ИЗУЧЕНИЕ ПАРТИИ</span><h3 id="gm-selected-title">Партия</h3></div><button class="button button-primary" id="gm-send-analysis">Открыть в анализаторе</button></div><div id="gm-selected-pgn" class="gm-pgn"></div></div>
+        </section>
+
+                <section class="page" id="profile-page">
           <div class="page-lead"><div><h2>Профиль и мои партии</h2><p>Привяжи ники Chess.com и Lichess. Партии будут собраны в одном списке с результатом, цветом и дебютом.</p></div></div>
           <div class="profile-grid">
             <article class="profile-card">
