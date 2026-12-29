@@ -336,3 +336,15 @@ a { color: inherit; text-decoration: none; }
 .move-quiz-feedback.correct{color:#4f8057}
 .move-quiz-feedback.incorrect{color:#a45f55}
 @media(max-width:620px){.gm-search-row{flex-wrap:wrap}.gm-search-row input{flex-basis:100%}.gm-search-row .button{flex:1}.gm-game-row{grid-template-columns:minmax(0,1fr) auto}.gm-game-row .game-open{display:none}}
+
+/* MultiPV best-line explorer */
+.best-lines-card { padding: 15px 16px; }
+.best-lines-list { display: grid; gap: 8px; max-height: 340px; overflow: auto; }
+.best-line { padding: 9px 10px; border: 1px solid #e8ece7; border-radius: 7px; background: #fbfcfa; }
+.best-line-head { display: flex; align-items: center; gap: 9px; margin-bottom: 7px; }
+.best-line-head strong { color: #536e57; font: 700 10px "DM Mono", monospace; }
+.best-line-eval { color: #465e4a; font: 700 11px "DM Mono", monospace; }
+.best-line-depth { margin-left: auto; color: #9aa39b; font: 9px "DM Mono", monospace; }
+.pv-moves { display: flex; flex-wrap: wrap; gap: 3px; }
+.pv-move { padding: 4px 5px; color: #626e64; border: 0; border-radius: 4px; background: #f0f4ef; font: 10px "DM Mono", monospace; cursor: pointer; }
+.pv-move:hover { color: #3e6045; background: #e2ece1; }
