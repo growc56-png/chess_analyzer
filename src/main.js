@@ -651,7 +651,11 @@ function renderReview() {
       '<div class="review-line"><span class="review-line-label">ЛУЧШЕЕ ПРОДОЛЖЕНИЕ</span>' +
       '<div class="review-line-text">' + escapeHtml(bestLine || "Вариант не получен") + '</div>' +
       (replyLine ? '<div class="review-reply">После сыгранного хода: ' + escapeHtml(replyLine) + '</div>' : "") +
-      '</div><button class="text-button" type="button" data-ply="' + (result.index + 1) + '">Показать позицию ↗</button></article>';
+      '</div><div class="move-quiz" data-quiz="' + result.index + '" data-correct="' + escapeHtml(result.bestSan) + '">' +
+      '<strong>Проверь себя: какой ход был лучше?</strong><span class="move-quiz-hint">(' + escapeHtml(result.explanation) + ')</span>' +
+      '<div class="move-quiz-options"><button type="button" data-quiz-choice="' + escapeHtml(result.bestSan) + '">' + escapeHtml(result.bestSan) + '</button>' +
+      '<button type="button" data-quiz-choice="' + escapeHtml(record.san) + '">' + escapeHtml(record.san) + '</button></div><span class="move-quiz-feedback" aria-live="polite"></span></div>' +
+      '<button class="text-button" type="button" data-ply="' + (result.index + 1) + '">Показать позицию ↗</button></article>';
   }).join("");
 }
 
@@ -803,6 +807,22 @@ document.addEventListener("click", (event) => {
     return;
   }
 
+  const quizChoice = event.target.closest("[data-quiz-choice]");
+  if (quizChoice) {
+    const quiz = quizChoice.closest("[data-quiz]");
+    const correct = quiz.dataset.correct;
+    const feedback = quiz.querySelector(".move-quiz-feedback");
+    if (quizChoice.dataset.quizChoice === correct) {
+      feedback.textContent = "Верно! Это лучший ход по расчёту Stockfish.";
+      feedback.className = "move-quiz-feedback correct";
+    } else {
+      feedback.textContent = "Не совсем. Лучший ход: " + correct + ". Сравни угрозы и тактические последствия.";
+      feedback.className = "move-quiz-feedback incorrect";
+    }
+    quiz.querySelectorAll("button").forEach(button => button.disabled = true);
+    return;
+  }
+
   const ply = event.target.closest("[data-ply]");
   if (ply) {
     state.analysis.cursor = Number(ply.dataset.ply);
@@ -923,6 +943,67 @@ $("#connect-lichess").addEventListener("click", () => connectChessAccount("liche
 $("#refresh-games").addEventListener("click", refreshProfileGames);
 if (Object.keys(linkedAccounts).length) refreshProfileGames();
 
+
+
+let gmSuggestTimer = null;
+let selectedGmGame = null;
+$("#gm-search").addEventListener("input", () => {
+  clearTimeout(gmSuggestTimer);
+  const q = $("#gm-search").value.trim();
+  if (q.length < 2) return;
+  gmSuggestTimer = setTimeout(async () => {
+    try {
+      const response = await fetch(API_BASE + "/api/masters/suggest?q=" + encodeURIComponent(q));
+      const data = await response.json();
+      $("#gm-suggestions").innerHTML = (data.players || []).map(p =>
+        '<option value="' + escapeHtml(p.name) + '">' + escapeHtml([p.title, p.id].filter(Boolean).join(" · ")) + '</option>'
+      ).join("");
+    } catch { /* suggestions are optional */ }
+  }, 250);
+});
+async function searchGmGames() {
+  const username = $("#gm-search").value.trim();
+  if (!username) return;
+  $("#gm-search-status").textContent = "Ищем партии игрока…";
+  $("#gm-games-list").innerHTML = '<div class="loading-state"><span class="loader"></span> Загружаем партии…</div>';
+  try {
+    const response = await fetch(API_BASE + "/api/masters/games?username=" + encodeURIComponent(username) + "&max_games=30");
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || "Не удалось загрузить партии.");
+    $("#gm-games-title").textContent = data.username;
+    $("#gm-games-count").textContent = data.games.length + " партий";
+    $("#gm-search-status").textContent = "Показаны последние публичные партии, доступные через Lichess.";
+    $("#gm-games-list").innerHTML = data.games.length ? data.games.map((g, i) =>
+      '<article class="gm-game-row"><div class="gm-game-main"><strong>' + escapeHtml(g.opening || "Дебют не указан") +
+      (g.eco ? ' <small>' + escapeHtml(g.eco) + '</small>' : '') + '</strong><span>' +
+      escapeHtml(g.white) + ' — ' + escapeHtml(g.black) + ' · ' +
+      (g.date ? new Date(g.date * 1000).toLocaleDateString("ru-RU") : "Дата неизвестна") +
+      '</span></div><button class="button button-quiet" data-gm-game="' + i + '">Изучить</button>' +
+      '<a class="game-open" href="' + escapeHtml(g.url) + '" target="_blank" rel="noreferrer">Lichess ↗</a></article>'
+    ).join("") : '<div class="empty-state">Публичные партии не найдены.</div>';
+    window.gmGames = data.games || [];
+  } catch (error) {
+    $("#gm-search-status").textContent = error.message;
+    $("#gm-games-list").innerHTML = '<div class="error-state">' + escapeHtml(error.message) + '</div>';
+  }
+}
+$("#gm-search-btn").addEventListener("click", searchGmGames);
+$("#gm-search").addEventListener("keydown", e => { if (e.key === "Enter") searchGmGames(); });
+$("#gm-games-list").addEventListener("click", e => {
+  const button = e.target.closest("[data-gm-game]");
+  if (!button) return;
+  selectedGmGame = (window.gmGames || [])[Number(button.dataset.gmGame)];
+  if (!selectedGmGame) return;
+  $("#gm-selected-title").textContent = selectedGmGame.opening + " · " + selectedGmGame.white + " — " + selectedGmGame.black;
+  $("#gm-selected-pgn").textContent = selectedGmGame.pgn || "PGN недоступен для этой партии.";
+  $("#gm-selected-panel").hidden = false;
+});
+$("#gm-send-analysis").addEventListener("click", () => {
+  if (!selectedGmGame?.pgn) return;
+  $("#pgn-input").value = selectedGmGame.pgn;
+  loadPgn(selectedGmGame.pgn);
+  showPage("analysis");
+});
 
 $("#server-analyze-btn").addEventListener("click", async () => {
   const button = $("#server-analyze-btn");
