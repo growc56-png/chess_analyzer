@@ -34,6 +34,9 @@ const state = {
     running: false,
     cancelled: false,
     depth: 13,
+    multiPV: 3,
+    previewFen: null,
+    previewTitle: "",
     error: ""
   }
 };
@@ -404,19 +407,63 @@ function formatEval(cp) {
   return (value > 0 ? "+" : "") + value.toFixed(1);
 }
 
+function renderBestLines() {
+  const analysis = state.analysis;
+  const index = Math.min(analysis.cursor, analysis.records.length - 1);
+  const result = index >= 0 ? analysis.results[index] : null;
+  const container = $("#best-lines-list");
+  if (!container) return;
+  if (!result?.lines?.length) {
+    container.innerHTML = '<div class="empty-state">Запусти анализ, чтобы увидеть лучшие продолжения.</div>';
+    return;
+  }
+  container.innerHTML = result.lines.slice(0, analysis.multiPV).map((line) => {
+    const moves = line.pv.map((uci, ply) => {
+      const game = new Chess(analysis.records[index].fenBefore);
+      for (let step = 0; step < ply; step += 1) {
+        if (!uciToMove(game, line.pv[step])) break;
+      }
+      const move = uciToMove(game, uci);
+      if (!move) return "";
+      const prefix = move.color === "w" ? game.moveNumber() + ". " : (ply === 0 ? game.moveNumber() + "... " : "");
+      return '<button type="button" class="pv-move" data-pv-line="' + line.multiPV + '" data-pv-ply="' + (ply + 1) + '" data-pv-index="' + index + '">' +
+        escapeHtml(prefix + move.san) + '</button>';
+    }).join("");
+    return '<article class="best-line"><div class="best-line-head"><strong>№' + line.multiPV + '</strong>' +
+      '<span class="best-line-eval">' + escapeHtml(formatEval(line.score)) + '</span><span class="best-line-depth">глубина ' + line.depth + '</span></div>' +
+      '<div class="pv-moves">' + moves + '</div></article>';
+  }).join("");
+}
+
+function previewBestLine(lineNumber, ply, recordIndex) {
+  const result = state.analysis.results[recordIndex];
+  const record = state.analysis.records[recordIndex];
+  const line = result?.lines?.find((item) => item.multiPV === lineNumber);
+  if (!line || !record) return;
+  const game = new Chess(record.fenBefore);
+  let last = null;
+  for (const uci of line.pv.slice(0, ply)) {
+    last = uciToMove(game, uci);
+    if (!last) break;
+  }
+  state.analysis.previewFen = game.fen();
+  state.analysis.previewTitle = "Линия №" + lineNumber + " · после " + (last?.san || "начала");
+  renderAnalysis();
+}
+
 function renderAnalysis() {
   const analysis = state.analysis;
   const count = analysis.records.length;
   const cursor = Math.max(0, Math.min(analysis.cursor, count));
   analysis.cursor = cursor;
-  const fen = getPositionAt(cursor);
-  const lastMove = getLastMoveAt(cursor);
+  const fen = analysis.previewFen || getPositionAt(cursor);
+  const lastMove = analysis.previewFen ? null : getLastMoveAt(cursor);
   const lastRecord = cursor ? analysis.records[cursor - 1] : null;
   const title = lastRecord
     ? "После " + (lastRecord.color === "w" ? (Math.floor(lastRecord.index / 2) + 1) + ". " : (Math.floor(lastRecord.index / 2) + 1) + "... ") + lastRecord.san
     : "Начальная позиция";
 
-  $("#analysis-position-label").textContent = title;
+  $("#analysis-position-label").textContent = analysis.previewTitle || title;
   $("#analysis-ply-label").textContent = cursor + " / " + count;
   $("#move-list-count").textContent = count + " полуходов";
 
@@ -424,6 +471,7 @@ function renderAnalysis() {
 
   const result = cursor ? analysis.results[cursor - 1] : null;
   const evalCp = result?.evalWhiteAfter ?? result?.evalWhiteBefore ?? 0;
+  renderBestLines();
   $("#eval-value").textContent = result ? formatEval(evalCp) : "—";
   const width = Math.max(3, Math.min(97, 50 + evalCp / 34));
   $("#eval-bar-white").style.width = width + "%";
@@ -673,6 +721,9 @@ async function runAnalysis() {
   analysis.cancelled = false;
   analysis.results = [];
   analysis.depth = Number($("#analysis-depth").value) || 13;
+  analysis.multiPV = Number($("#analysis-lines").value) || 3;
+  analysis.previewFen = null;
+  analysis.previewTitle = "";
   $("#analyze-btn").disabled = true;
   $("#cancel-analysis").hidden = false;
   $("#analysis-progress").hidden = false;
@@ -689,7 +740,7 @@ async function runAnalysis() {
       updateAnalysisProgress(index, analysis.records.length, "Анализ " + (Math.floor(index / 2) + 1) +
         (record.color === "w" ? "." : "...") + record.san + " · Stockfish считает вариант");
 
-      const best = await searchPosition(record.fenBefore, analysis.depth, 3);
+      const best = await searchPosition(record.fenBefore, analysis.depth, analysis.multiPV);
       if (analysis.cancelled) break;
 
       const bestSan = sanForUci(record.fenBefore, best.bestmove);
@@ -723,6 +774,12 @@ async function runAnalysis() {
         loss,
         type,
         bestPvSan,
+        lines: best.lines.map((line) => ({
+          multiPV: line.multiPV,
+          score: line.score,
+          depth: line.depth,
+          pv: line.pv
+        })),
         actualPvSan,
         evalWhiteBefore,
         evalWhiteAfter
@@ -823,9 +880,17 @@ document.addEventListener("click", (event) => {
     return;
   }
 
+  const pvMove = event.target.closest("[data-pv-line]");
+  if (pvMove) {
+    previewBestLine(Number(pvMove.dataset.pvLine), Number(pvMove.dataset.pvPly), Number(pvMove.dataset.pvIndex));
+    return;
+  }
+
   const ply = event.target.closest("[data-ply]");
   if (ply) {
     state.analysis.cursor = Number(ply.dataset.ply);
+    state.analysis.previewFen = null;
+    state.analysis.previewTitle = "";
     renderAnalysis();
     return;
   }
@@ -838,6 +903,8 @@ document.addEventListener("click", (event) => {
     if (action === "prev") state.analysis.cursor = Math.max(0, state.analysis.cursor - 1);
     if (action === "next") state.analysis.cursor = Math.min(count, state.analysis.cursor + 1);
     if (action === "end") state.analysis.cursor = count;
+    state.analysis.previewFen = null;
+    state.analysis.previewTitle = "";
     renderAnalysis();
   }
 });
