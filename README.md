@@ -31,7 +31,7 @@ The workflow in `.github/workflows/deploy.yml` builds and deploys the `main` bra
 
 ## Data and engine
 
-- Opening move statistics: [Lichess Opening Explorer](https://lichess.org/api#tag/Opening-Explorer). The Masters database represents over-the-board master games; it is not every game played online.
+- Opening move statistics: [Lichess Opening Explorer](https://lichess.org/api#tag/Opening-Explorer). The Masters database represents over-the-board master games; it is not every game played online. Lichess now requires authentication for Opening Explorer requests. Create a personal API token at https://lichess.org/account/oauth/token/create and paste it into the Debuts page. The token is kept in `sessionStorage` for the current browser tab only and is sent only to `https://explorer.lichess.org`.
 - Local move analysis: [Stockfish.js](https://github.com/nmrugg/stockfish.js), version 19.0.2, lite single-threaded WebAssembly build. The engine is downloaded during the build and remains in the browser; moves are not sent to an analysis server.
 - Chess rules and PGN parsing: [chess.js](https://github.com/jhlywa/chess.js).
 
