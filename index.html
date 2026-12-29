@@ -208,8 +208,13 @@
                 </div>
                 <span class="position-tag" id="analysis-ply-label">0 / 0</span>
               </div>
-              <div class="board-frame">
-                <div class="board" id="analysis-board" aria-label="Доска анализируемой партии"></div>
+              <div class="analysis-board-with-eval">
+                <div class="eval-bar-vertical" role="img" aria-label="Оценка позиции: белые против чёрных">
+                  <span id="eval-bar-white"></span>
+                </div>
+                <div class="board-frame">
+                  <div class="board" id="analysis-board" aria-label="Доска анализируемой партии"></div>
+                </div>
               </div>
               <div class="move-navigation">
                 <button class="icon-button" data-analysis-action="start" title="В начало">|‹</button>
@@ -218,8 +223,10 @@
                 <button class="icon-button" data-analysis-action="end" title="В конец">›|</button>
               </div>
               <div class="eval-summary" id="eval-summary">
-                <div class="eval-bar"><span id="eval-bar-white"></span></div>
-                <div class="eval-reading"><strong id="eval-value">—</strong><span>оценка позиции</span></div>
+                <div class="eval-reading">
+                  <strong id="eval-value">—</strong>
+                  <span id="eval-side-label">Оценка появится после анализа</span>
+                </div>
               </div>
             </div>
 
