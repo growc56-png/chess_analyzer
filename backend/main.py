@@ -1,5 +1,8 @@
 import os
 import re
+import shutil
+import subprocess
+from pathlib import Path
 from typing import Literal
 
 import chess
@@ -7,11 +10,27 @@ import chess.pgn
 import chess.engine
 import httpx
 from fastapi import FastAPI, HTTPException
+from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from io import StringIO
 
-app = FastAPI(title="Chess Lab API", version="1.0.0")
+ROOT_DIR = Path(__file__).resolve().parent.parent
+DIST_DIR = ROOT_DIR / "dist"
+
+app = FastAPI(title="Chess Lab", version="1.1.0")
+
+@app.on_event("startup")
+def build_frontend():
+    """Build the Vite frontend so Uvicorn serves the complete application."""
+    npm = shutil.which("npm") or shutil.which("npm.cmd")
+    if os.name == "nt" and not npm and Path(r"C:\Program Files\nodejs\npm.cmd").is_file():
+        npm = r"C:\Program Files\nodejs\npm.cmd"
+    if not npm:
+        raise RuntimeError("Node.js/npm не найдены. Установи Node.js и перезапусти терминал.")
+    if not (ROOT_DIR / "node_modules").is_dir():
+        subprocess.run(f'"{npm}" install', cwd=ROOT_DIR, shell=True, check=True)
+    subprocess.run(f'"{npm}" run build', cwd=ROOT_DIR, shell=True, check=True)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=os.getenv("CORS_ORIGINS", "*").split(","),
@@ -133,15 +152,37 @@ def analyze(request: AnalyzeRequest):
             played_san = board.san(move)
             best_san = board.san(best)
             board.push(move)
-            after_info = engine.analyse(board, chess.engine.Limit(depth=request.depth))
-            after = after_info["score"].pov(mover).score(mate_score=10000)
+            if board.is_checkmate():
+                after = 10000
+            elif board.is_game_over(claim_draw=True):
+                after = 0
+            else:
+                after_info = engine.analyse(board, chess.engine.Limit(depth=request.depth))
+                after = after_info["score"].pov(mover).score(mate_score=10000)
             loss = max(0, before - after)
-            kind = "best" if move == best else "blunder" if loss >= 250 else "mistake" if loss >= 130 else "inaccuracy" if loss >= 55 else "good"
+            if move == best:
+                kind = "best"
+            elif loss >= 110 and before >= 250 and after < 100:
+                kind = "missed"
+            elif loss >= 250:
+                kind = "blunder"
+            elif loss >= 130:
+                kind = "mistake"
+            elif loss >= 55:
+                kind = "inaccuracy"
+            else:
+                kind = "good"
             explanation = ("Лучший ход по оценке Stockfish." if kind == "best" else
                 f"Ход {played_san} ухудшил оценку примерно на {loss / 100:.1f} пешки. Более сильное продолжение: {best_san}.")
-            results.append({"move": move_number, "played": played_san, "best": best_san,
+            results.append({"move": (move_number + 1) // 2, "ply": move_number,
+                            "color": "white" if mover == chess.WHITE else "black",
+                            "played": played_san, "best": best_san,
+                            "eval_before": round(before / 100, 2), "eval_after": round(after / 100, 2),
                             "loss": round(loss / 100, 2), "type": kind, "explanation": explanation})
         engine.quit()
         return {"engine": "Stockfish", "depth": request.depth, "moves": results}
     except chess.engine.EngineError as exc:
         raise HTTPException(500, f"Ошибка Stockfish: {exc}")
+
+
+app.mount("/", StaticFiles(directory=str(DIST_DIR), html=True, check_dir=False), name="frontend")
