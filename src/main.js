@@ -923,6 +923,40 @@ $("#connect-lichess").addEventListener("click", () => connectChessAccount("liche
 $("#refresh-games").addEventListener("click", refreshProfileGames);
 if (Object.keys(linkedAccounts).length) refreshProfileGames();
 
+\n
+$("#server-analyze-btn").addEventListener("click", async () => {
+  const button = $("#server-analyze-btn");
+  const pgn = $("#pgn-input").value.trim();
+  if (!pgn) { $("#pgn-message").textContent = "Сначала загрузи PGN."; return; }
+  button.disabled = true;
+  button.textContent = "Сервер анализирует…";
+  $("#review-list").innerHTML = '<div class="loading-state"><span class="loader"></span> Серверный Stockfish проверяет ходы…</div>';
+  try {
+    const response = await fetch(API_BASE + "/api/analyze", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pgn, depth: Number($("#analysis-depth").value) || 14 })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || "Ошибка серверного анализа.");
+    const issues = (data.moves || []).filter((item) => item.type !== "best" && item.type !== "good");
+    $("#review-count").textContent = String(issues.length);
+    $("#review-list").innerHTML = issues.length ? issues.map((item) =>
+      '<article class="review-item ' + item.type + '"><div class="review-item-head"><span class="review-move">' +
+      item.move + '. ' + escapeHtml(item.played) + '</span><span class="review-tag">' + moveLabel(item.type) +
+      '</span></div><div class="review-loss">Потеряно: ' + item.loss.toFixed(2) + ' пешки · серверный Stockfish</div>' +
+      '<p class="review-explanation">' + escapeHtml(item.explanation) + '</p><div class="review-line">' +
+      '<span class="review-line-label">ЛУЧШИЙ ХОД</span><div class="review-line-text">' + escapeHtml(item.best) +
+      '</div></div></article>').join("") : '<div class="empty-state">Серьёзных ошибок не найдено.</div>';
+    $("#pgn-message").textContent = "Серверный анализ завершён: " + data.moves.length + " ходов.";
+    $("#pgn-message").style.color = "#66836b";
+  } catch (error) {
+    $("#review-list").innerHTML = '<div class="error-state">' + escapeHtml(error.message.includes("Failed to fetch")
+      ? "Backend не запущен. Запусти FastAPI и настрой STOCKFISH_PATH." : error.message) + '</div>';
+  } finally {
+    button.disabled = false;
+    button.textContent = "Серверный разбор";
+  }
+});
 \n$("#load-pgn").addEventListener("click", () => loadPgn($("#pgn-input").value.trim()));
 $("#sample-pgn").addEventListener("click", () => {
   $("#pgn-input").value = SAMPLE_PGN;
