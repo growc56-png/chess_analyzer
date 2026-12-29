@@ -55,6 +55,22 @@
             <div class="source-pill"><span class="source-dot"></span> Lichess Masters · 2200+ FIDE</div>
           </div>
 
+          <div class="lichess-token-card" id="lichess-auth-card">
+            <div class="token-main">
+              <div class="token-copy">
+                <strong>Подключение базы Lichess</strong>
+                <span>Для загрузки статистики дебютов нужен личный API-токен. Он останется только в этой вкладке браузера.</span>
+                <a href="https://lichess.org/account/oauth/token/create" target="_blank" rel="noreferrer">Создать токен в Lichess ↗</a>
+              </div>
+              <div class="token-controls">
+                <input id="lichess-token" type="password" autocomplete="off" spellcheck="false" placeholder="Вставь личный API-токен" aria-label="Личный API-токен Lichess" />
+                <button class="button button-primary" id="save-lichess-token" type="button">Подключить</button>
+                <button class="button button-quiet" id="clear-lichess-token" type="button">Отключить</button>
+              </div>
+            </div>
+            <div class="token-status" id="lichess-token-status" role="status">Токен не подключён. Анализатор Stockfish работает независимо от Lichess.</div>
+          </div>
+
           <div class="side-picker">
             <div class="picker-copy">
               <strong>За какую сторону изучаем?</strong>
