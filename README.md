@@ -7,7 +7,7 @@ A browser-based chess study workspace with two sections:
 
 ## Run locally
 
-Requirements: Node.js 20+.
+Requirements: Node.js 20.19+ (or Node.js 22+).
 
 ```bash
 npm install
