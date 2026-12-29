@@ -957,7 +957,8 @@ $("#server-analyze-btn").addEventListener("click", async () => {
     button.textContent = "Серверный разбор";
   }
 });
-\n$("#load-pgn").addEventListener("click", () => loadPgn($("#pgn-input").value.trim()));
+
+$("#load-pgn").addEventListener("click", () => loadPgn($("#pgn-input").value.trim()));
 $("#sample-pgn").addEventListener("click", () => {
   $("#pgn-input").value = SAMPLE_PGN;
   loadPgn(SAMPLE_PGN);
