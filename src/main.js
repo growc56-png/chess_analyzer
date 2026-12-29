@@ -557,7 +557,7 @@ function classifyMove(loss, bestScore, actualScore, bestSan) {
   if (loss >= 250) return "blunder";
   if (loss >= 130) return "mistake";
   if (loss >= 55) return "inaccuracy";
-  if (loss <= 20) return "best";
+  if (loss <= 20) return "good";
   return "good";
 }
 
