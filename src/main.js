@@ -72,10 +72,10 @@ function uciForMove(move) {
 function explorerUci(move) {
   const uci = move.uci || "";
   if (move.san === "O-O" && uci.length >= 4) {
-    return uci.slice(0, 2) + (uci[0] + "g") + (uci.length > 4 ? uci.slice(4) : "");
+    return uci.slice(0, 2) + "g" + uci.slice(3, 4) + (uci.length > 4 ? uci.slice(4) : "");
   }
   if (move.san === "O-O-O" && uci.length >= 4) {
-    return uci.slice(0, 2) + (uci[0] + "c") + (uci.length > 4 ? uci.slice(4) : "");
+    return uci.slice(0, 2) + "c" + uci.slice(3, 4) + (uci.length > 4 ? uci.slice(4) : "");
   }
   return uci;
 }
@@ -128,7 +128,7 @@ function renderBoard(boardId, fen, orientation = "white", options = {}) {
       const showRank = columnIndex === 0;
       const showFile = rowIndex === 7;
       html += '<button type="button" class="' + classes.join(" ") + '" data-square="' + square + '" aria-label="' + square + '"' +
-        (options.interactive ? "" : " tabindex="-1"") + ">";
+        (options.interactive ? "" : " tabindex='-1'") + ">";
       if (piece) html += '<span class="piece ' + (piece.color === "w" ? "white" : "black") + '">' + PIECES[piece.color][piece.type] + "</span>";
       if (showRank) html += '<span class="coord">' + rank + "</span>";
       if (showFile) html += '<span class="coord" style="left:auto;right:3px;bottom:1px">' + file + "</span>";
@@ -222,6 +222,13 @@ function renderOpening() {
     $("#opening-choices-subtitle").textContent = yourTurn ? "Выбери продолжение, которое хочешь изучить" : "Посмотри, как чаще всего отвечают в мастерских партиях";
   }
 
+  renderBoard("opening-board", game.fen(), opening.orientation, {
+    interactive: true,
+    selected: opening.selected,
+    legalTargets: opening.legal,
+    lastMove
+  });
+
   const moves = opening.data?.moves || [];
   const total = moves.reduce((sum, move) => sum + Number(move.white || 0) + Number(move.draws || 0) + Number(move.black || 0), 0);
   $("#opening-moves-count").textContent = total ? formatCount(total) + " игр" : "—";
@@ -245,7 +252,7 @@ function renderOpening() {
     const percent = Math.max(1, Math.min(100, frequency));
     return '<button class="opening-move" type="button" data-opening-move="' + escapeHtml(explorerUci(move)) + '"' + (opening.loading ? " disabled" : "") + ">" +
       '<span class="move-san">' + escapeHtml(move.san || "?") + "</span>" +
-      '<span class="move-bar-wrap"><span class="move-bar-label"><span>' + frequency.toFixed(1) + "% партий</span><span>' + formatCount(count) + '</span></span><span class="move-bar"><span style="width:' + percent.toFixed(1) + '%"></span></span></span>' +
+      '<span class="move-bar-wrap"><span class="move-bar-label"><span>' + frequency.toFixed(1) + '% партий</span><span>' + formatCount(count) + '</span></span><span class="move-bar"><span style="width:' + percent.toFixed(1) + '%"></span></span></span>' +
       '<span class="move-record">из ' + formatCount(total) + "</span>" +
       "</button>";
   }).join("");
